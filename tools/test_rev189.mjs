@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
 import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
 
 const root = process.argv[2] || '_site';
 const html = readFileSync(root + '/index.html', 'utf8');
@@ -41,7 +42,7 @@ function boot(storage, initial = base, blocked = false, holidays = [], AudioCont
     addEventListener(name, cb) { documentEvents[name] = cb; }};
   const dates = html.match(/<script id="rev141-korea-date">([\s\S]*?)<\/script>/)[1];
   vm.runInNewContext(dates + '\n' + core + '\n' + code, {Date:Clock, document:doc, navigator,
-    atob, DATA:Object.fromEntries(['weekday', 'saturday', 'sunday'].map(day => [day, {rows:timetableRows}])),
+    atob, crypto:webcrypto, DATA:Object.fromEntries(['weekday', 'saturday', 'sunday'].map(day => [day, {rows:timetableRows}])),
     rev63SelectedBus: () => selected,
     toMin: time => time.split(':').map(Number).reduce((hour, minute) => hour * 60 + minute),
     calendarInfo: date => ({holidays: holidays.includes(new Date(date.getTime()+32400000).toISOString().slice(0,10)) ? ['공휴일'] : []}),
@@ -577,13 +578,19 @@ const chromeData = {[key]:JSON.stringify({version:1, startedAt:slot, arrivedAt:n
 const chrome = boot(chromeData, slot+900000, false, [], undefined, rows, '2', back);
 chrome.fix(37.247333, 127.078440);
 assert.equal(JSON.parse(chromeData[key]).arrivedAt, slot+900000);
-back.location.hash = '#tripArrival=' + slot + ',' + (slot+600000) + ',' + encodeURIComponent('경희대 정문');
+const ticket = JSON.parse(chromeData[key]).returnToken;
+assert.ok(ticket);
+const receipt = '#tripArrival=' + slot + ',' + (slot+600000) + ',' + encodeURIComponent('경희대 정문') + ',';
+back.location.hash = receipt + '00000000-0000-0000-0000-000000000000';
+chrome.windowEvents.hashchange();
+assert.equal(JSON.parse(chromeData[key]).arrivedAt, slot+900000);
+back.location.hash = receipt + ticket;
 chrome.windowEvents.hashchange();
 assert.deepEqual(JSON.parse(chromeData[key]).history, [{startedAt:slot, arrivedAt:slot+600000}]);
 assert.equal(chrome.node('tripArriveTime').textContent, '09:30:00');
 assert.equal(back.location.hash, '');
 chrome.click('tripDepart');
-back.location.hash = '#tripArrival=' + slot + ',' + (slot+10000) + ',';
+back.location.hash = '#tripArrival=' + slot + ',' + (slot+10000) + ',,' + ticket;
 chrome.windowEvents.hashchange();
 assert.equal(chrome.node('tripStatus').textContent, '운행 중');
 console.log('Background arrival: pause, original GPS time, late browser return, reload and duplicate/previous trip checks passed');

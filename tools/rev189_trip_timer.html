@@ -98,6 +98,7 @@ const TripTimerRecords = (() => {
       else if (trip.leftArea === true) saved.leftArea = true;
     }
     if (trip.reservedDeparture === true || saved.scheduled) saved.reservedDeparture = true;
+    if (/^[a-f0-9-]{36}$/.test(trip.returnToken || '')) saved.returnToken = trip.returnToken;
     if (Number.isSafeInteger(trip.busNo) && trip.busNo > 0) saved.busNo = trip.busNo;
     if (trip.arrivedAt !== null && typeof trip.arrivalPlace === 'string') saved.arrivalPlace = trip.arrivalPlace;
     if (trip.arrivedAt !== null && trip.gateAnnouncementPending === true) saved.gateAnnouncementPending = true;
@@ -209,9 +210,11 @@ const TripTimerRecords = (() => {
       } catch (_) {}
     }
     const hash = window.location?.hash || '';
-    const match = /^#tripArrival=(\d+),(\d+),([^,]*)$/.exec(hash);
+    const match = /^#tripArrival=(\d+),(\d+),([^,]*),([a-f0-9-]{36})$/.exec(hash);
     if (match) {
-      try { applyRecordedArrival(Number(match[1]), Number(match[2]), decodeURIComponent(match[3])); }
+      try {
+        if (match[4] === trip?.returnToken) applyRecordedArrival(Number(match[1]), Number(match[2]), decodeURIComponent(match[3]));
+      }
       catch (_) {}
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     }
@@ -412,6 +415,9 @@ const TripTimerRecords = (() => {
   }
 
   function save() {
+    if (trip?.autoArrival && !trip.returnToken && !nativeApp && /Android/i.test(navigator.userAgent || '')) {
+      trip.returnToken = globalThis.crypto?.randomUUID?.();
+    }
     try { localStorage.setItem(key, JSON.stringify(trip)); }
     catch (_) { persistent = false; }
   }
@@ -524,7 +530,7 @@ const TripTimerRecords = (() => {
     storageNote.hidden = persistent;
     backgroundAlert.hidden = nativeApp || !(scheduled || running) || !/Android/i.test(navigator.userAgent || '');
     if (!backgroundAlert.hidden) {
-      const href = 'intent://trip?at=' + trip.startedAt + '&bus=' + (trip.busNo || 0)
+      const href = 'intent://trip?token=' + (trip.returnToken || '') + '&at=' + trip.startedAt + '&bus=' + (trip.busNo || 0)
         + '&left=' + Number(Boolean(trip.leftArea)) + '#Intent;scheme=alarm1560trip;package=kr.palcheonjo.trip1560.background;'
         + 'S.browser_fallback_url=' + encodeURIComponent('https://gusibzo.github.io/1560-timetable/downloads/1560-background-arrival-1.1.apk') + ';end';
       if (backgroundAlert.getAttribute('href') !== href) backgroundAlert.setAttribute('href', href);
@@ -838,6 +844,7 @@ const TripTimerRecords = (() => {
 
   function restore() {
     if (persistent) trip = read();
+    if (trip?.autoArrival && !trip.returnToken && !nativeApp && globalThis.crypto?.randomUUID) save();
     if (isRunning() && !trip.autoArrival) {
       // A trip already started with the old manual button can still detect arrival.
       trip.autoArrival = true;

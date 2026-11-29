@@ -21,5 +21,5 @@ for name in ['index.html', 'cctv.html', 'alarm.html', 'timer-records.html']:
     page.write_text(html, encoding='utf-8')
 
 sw = root / 'sw.js'
-code = sw.read_text(encoding='utf-8').replace('1560-timetable-rev211-v1', '1560-timetable-rev212-v1')
+code = sw.read_text(encoding='utf-8').replace('1560-timetable-rev211-v1', '1560-timetable-rev212-v2')
 sw.write_text(code.replace('REVISION="211"', 'REVISION="212"'), encoding='utf-8')

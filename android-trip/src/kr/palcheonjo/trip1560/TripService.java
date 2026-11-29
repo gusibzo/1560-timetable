@@ -39,7 +39,7 @@ public final class TripService extends Service implements LocationListener {
     context.getSystemService(AlarmManager.class).cancel(departureIntent(context, 0));
   }
 
-  static void reserve(Context context, long at, boolean leftArea, boolean timetable) {
+  static void reserve(Context context, long at, boolean leftArea, boolean timetable, String returnToken) {
     long now = System.currentTimeMillis();
     if (at <= now - 8 * 3600000L || at > now + 14 * 86400000L) throw new IllegalArgumentException("Departure time");
     AlarmManager alarms = context.getSystemService(AlarmManager.class);
@@ -54,7 +54,8 @@ public final class TripService extends Service implements LocationListener {
       leftArea |= previous.getBoolean("left", false);
     }
     cancelDeparture(context);
-    boolean saved = state(context).edit().clear().putLong("at", at).putBoolean("left", leftArea).putBoolean("timetable", timetable).commit();
+    boolean saved = state(context).edit().clear().putLong("at", at).putBoolean("left", leftArea).putBoolean("timetable", timetable)
+        .putString("token", returnToken).commit();
     if (!saved) throw new IllegalStateException("Departure could not be saved");
     try {
       if (at > now) {
@@ -182,7 +183,8 @@ public final class TripService extends Service implements LocationListener {
     if (at == 0 || time < at) return;
     boolean timetable = prefs.getBoolean("timetable", false);
     if (!result(this).edit().putLong("start", at).putLong("arrival", time)
-        .putString("place", place).commit()) return;
+        .putString("place", place).putString("token", prefs.getString("token", ""))
+        .putBoolean("timetable", timetable).commit()) return;
     cancelDeparture(this);
     if (checkGate) {
       long until = System.currentTimeMillis() + 5 * 60000;

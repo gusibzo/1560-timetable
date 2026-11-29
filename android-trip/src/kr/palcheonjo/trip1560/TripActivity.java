@@ -26,6 +26,7 @@ public final class TripActivity extends Activity {
   private long proposed;
   private int bus;
   private boolean leftArea;
+  private String returnToken = "";
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -34,6 +35,7 @@ public final class TripActivity extends Activity {
       proposed = state.getLong("proposed");
       bus = state.getInt("bus");
       leftArea = state.getBoolean("left");
+      returnToken = state.getString("token", "");
     }
   }
 
@@ -61,6 +63,7 @@ public final class TripActivity extends Activity {
     state.putLong("proposed", proposed);
     state.putInt("bus", bus);
     state.putBoolean("left", leftArea);
+    state.putString("token", returnToken);
     super.onSaveInstanceState(state);
   }
 
@@ -72,6 +75,8 @@ public final class TripActivity extends Activity {
       long delta = at - System.currentTimeMillis();
       if (at <= 0 || delta < -8 * 3600000L || delta > 14 * 86400000L) return;
       proposed = at;
+      String token = data.getQueryParameter("token");
+      returnToken = token != null && token.matches("[a-f0-9-]{36}") ? token : "";
       String value = data.getQueryParameter("bus");
       bus = value != null && value.matches("([1-9]|1[0-3])") ? Integer.parseInt(value) : 0;
       leftArea = "1".equals(data.getQueryParameter("left"));
@@ -128,7 +133,7 @@ public final class TripActivity extends Activity {
     SharedPreferences done = TripService.result(context);
     Uri page = Uri.parse(TimetableActivity.SITE).buildUpon()
         .encodedFragment("tripArrival=" + done.getLong("start", 0) + "," + done.getLong("arrival", 0)
-            + "," + Uri.encode(done.getString("place", ""))).build();
+            + "," + Uri.encode(done.getString("place", "")) + "," + done.getString("token", "")).build();
     return new Intent(Intent.ACTION_VIEW, page);
   }
 
@@ -139,6 +144,7 @@ public final class TripActivity extends Activity {
       proposed = (selected.isAfter(ZonedDateTime.now(SEOUL)) ? selected : selected.plusDays(1)).toInstant().toEpochMilli();
       bus = 0;
       leftArea = false;
+      returnToken = "";
       render();
     }, now.getHour(), now.getMinute(), true).show();
   }
@@ -155,7 +161,7 @@ public final class TripActivity extends Activity {
       return;
     }
     try {
-      TripService.reserve(this, proposed, leftArea, false);
+      TripService.reserve(this, proposed, leftArea, false, returnToken);
       proposed = 0;
       render();
     } catch (RuntimeException error) {

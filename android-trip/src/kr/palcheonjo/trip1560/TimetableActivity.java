@@ -51,6 +51,7 @@ public final class TimetableActivity extends Activity {
         if (request.isForMainFrame() && timetableUrl(request.getUrl().toString())) loadBundled();
       }
       @Override public void onPageFinished(WebView view, String url) {
+        if (timetableUrl(url)) refresh();
         if (timetableUrl(url) && !bundled) {
           page.evaluateJavascript("!!document.getElementById('tripTimer')?.hasAttribute('data-native-arrival')",
               supported -> { if (!"true".equals(supported) && timetableUrl(page.getUrl())) loadBundled(); });
@@ -112,7 +113,7 @@ public final class TimetableActivity extends Activity {
     if ("state".equals(action)) {
       SharedPreferences done = TripService.result(this);
       return new JSONObject().put("active", active.getBoolean("timetable", false) && !active.getBoolean("gps-error", false) ? active.getLong("at", 0) : 0)
-          .put("start", done.getLong("start", 0)).put("arrival", done.getLong("arrival", 0))
+          .put("start", done.getBoolean("timetable", false) ? done.getLong("start", 0) : 0).put("arrival", done.getLong("arrival", 0))
           .put("place", done.getString("place", "")).toString();
     }
     long at = cmd.getLong("at");
@@ -134,7 +135,7 @@ public final class TimetableActivity extends Activity {
       return "permission";
     }
     if (active.getLong("at", 0) != at || !active.getBoolean("timetable", false) || active.getBoolean("gps-error", false)) {
-      TripService.reserve(this, at, cmd.optBoolean("left"), true);
+      TripService.reserve(this, at, cmd.optBoolean("left"), true, "");
     }
     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
         != PackageManager.PERMISSION_GRANTED && !getPreferences(MODE_PRIVATE).getBoolean("asked-notices", false)) {
