@@ -17,12 +17,16 @@ for(const [search,expected] of [['?embedded=1',0],['?channel=6043',1]]){
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(registered.length,expected,'An embedded camera must not install/update another worker');
 }
+const currentCache = sw.match(/const CACHE_NAME="([^"]+)"/)[1];
+assert.match(currentCache, new RegExp('^1560-timetable-rev' + revision + '-v[0-9]+$'));
+const oldCaches = ['1560-timetable-rev172-v1'];
+if (!currentCache.endsWith('-v1')) oldCaches.push(`1560-timetable-rev${revision}-v1`);
 const handlers={},deleted=[];let claimed=false;
 vm.runInNewContext(sw,{URL,Request,Response,Headers,
   self:{addEventListener(k,fn){handlers[k]=fn;},clients:{claim(){claimed=true;},matchAll(){throw Error('Never navigate open camera or timetable windows on activation');}}},
-  caches:{keys:async()=>['1560-timetable-rev172-v1',`1560-timetable-rev${revision}-v1`],delete:async name=>deleted.push(name)}});
+  caches:{keys:async()=>[...oldCaches,currentCache],delete:async name=>deleted.push(name)}});
 let activation;handlers.activate({waitUntil(p){activation=p;}});await activation;
-assert.equal(claimed,true);assert.deepEqual(deleted,['1560-timetable-rev172-v1']);
+assert.equal(claimed,true);assert.deepEqual(deleted,oldCaches);
 // Camera load completion must clear the delayed-connection notice.
 const controller=viewer.match(/<script id="rev160-cctv-controller">([\s\S]*?)<\/script>/)[1];
 const nodes=new Map(),timers=[];
