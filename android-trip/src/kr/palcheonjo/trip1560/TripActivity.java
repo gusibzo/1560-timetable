@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.TimePickerDialog;
 import android.content.Intent;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -19,6 +20,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 
 public final class TripActivity extends Activity {
+  private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> render();
   private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
   private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("M/d HH:mm");
   private long proposed;
@@ -37,7 +39,15 @@ public final class TripActivity extends Activity {
 
   @Override protected void onResume() {
     super.onResume();
+    TripService.result(this).registerOnSharedPreferenceChangeListener(changes);
+    TripService.state(this).registerOnSharedPreferenceChangeListener(changes);
     render();
+  }
+
+  @Override protected void onPause() {
+    TripService.result(this).unregisterOnSharedPreferenceChangeListener(changes);
+    TripService.state(this).unregisterOnSharedPreferenceChangeListener(changes);
+    super.onPause();
   }
 
   @Override protected void onNewIntent(Intent intent) {
@@ -102,7 +112,24 @@ public final class TripActivity extends Activity {
       if (active <= System.currentTimeMillis()) button(view, "도착 알림", () -> service(TripService.ARRIVE));
       button(view, "운행 알림 끄기", () -> service(TripService.STOP));
     }
+    if (TripService.result(this).contains("arrival")) {
+      button(view, resultLabel(this) + " · 시간표 열기", () -> startActivity(resultIntent(this)));
+    }
     setContentView(view);
+  }
+
+  static String resultLabel(Context context) {
+    SharedPreferences done = TripService.result(context);
+    return "도착 " + DateTimeFormatter.ofPattern("HH:mm:ss").format(
+        Instant.ofEpochMilli(done.getLong("arrival", 0)).atZone(SEOUL)) + " " + done.getString("place", "");
+  }
+
+  static Intent resultIntent(Context context) {
+    SharedPreferences done = TripService.result(context);
+    Uri page = Uri.parse(TimetableActivity.SITE).buildUpon()
+        .encodedFragment("tripArrival=" + done.getLong("start", 0) + "," + done.getLong("arrival", 0)
+            + "," + Uri.encode(done.getString("place", ""))).build();
+    return new Intent(Intent.ACTION_VIEW, page);
   }
 
   private void pickTime() {
@@ -128,7 +155,7 @@ public final class TripActivity extends Activity {
       return;
     }
     try {
-      TripService.reserve(this, proposed, leftArea);
+      TripService.reserve(this, proposed, leftArea, false);
       proposed = 0;
       render();
     } catch (RuntimeException error) {

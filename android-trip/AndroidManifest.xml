@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="kr.palcheonjo.trip1560" android:versionCode="1" android:versionName="1.0-test">
+    package="kr.palcheonjo.trip1560.background" android:versionCode="2" android:versionName="1.1">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
@@ -10,9 +10,12 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
-  <application android:label="1560 운행 알림" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
-    <activity android:name=".TripActivity" android:exported="true" android:launchMode="singleTop">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <application android:label="1560 시간표 · 자동 도착" android:icon="@drawable/timetable" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+    <activity android:name="kr.palcheonjo.trip1560.TimetableActivity" android:exported="true" android:launchMode="singleTop">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:name="kr.palcheonjo.trip1560.TripActivity" android:exported="true" android:launchMode="singleTop">
       <intent-filter>
         <action android:name="android.intent.action.VIEW"/>
         <category android:name="android.intent.category.DEFAULT"/>
@@ -20,7 +23,7 @@
         <data android:scheme="alarm1560trip" android:host="trip"/>
       </intent-filter>
     </activity>
-    <receiver android:name=".DepartureReceiver" android:exported="false"/>
-    <service android:name=".TripService" android:exported="false" android:foregroundServiceType="location|mediaPlayback"/>
+    <receiver android:name="kr.palcheonjo.trip1560.DepartureReceiver" android:exported="false"/>
+    <service android:name="kr.palcheonjo.trip1560.TripService" android:exported="false" android:foregroundServiceType="location|mediaPlayback"/>
   </application>
 </manifest>

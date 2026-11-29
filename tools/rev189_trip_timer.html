@@ -32,7 +32,7 @@
 #tripStorageNote{margin-top:6px;font-size:11px;color:#ffdf58}
 @media(max-width:360px){#tripTimer{padding:9px 8px}#tripTimer .trip-controls{gap:6px}#tripTimer button{font-size:17px}#tripTimer .trip-times{font-size:11px}}
 </style>
-<section id="tripTimer" data-state="idle" aria-label="출발·도착 운행 타이머">
+<section id="tripTimer" data-native-arrival data-state="idle" aria-label="출발·도착 운행 타이머">
   <div class="trip-heading"><span>운행 타이머</span><span id="tripStatus" role="status">출발 대기</span></div>
   <div class="trip-controls">
     <button id="tripDepart" type="button">출발</button>
@@ -61,7 +61,7 @@
       <span id="tripLocationStatus" role="status"></span>
       <button id="tripGpsRetry" type="button" hidden>GPS 다시 연결</button>
     </div>
-    <a id="tripBackgroundAlert" hidden>화면 꺼짐 알림</a>
+    <a id="tripBackgroundAlert" hidden>화면 꺼짐 자동 도착</a>
   </div>
   <p id="tripStorageNote" role="status" hidden>저장할 수 없어 이 화면에서만 유지됩니다.</p>
 </section>
@@ -157,6 +157,65 @@ const TripTimerRecords = (() => {
   const pad = n => String(n).padStart(2, '0');
   let trip = null;
   let persistent = true;
+  const nativeApp = /TripTimetable1560\/1\b/.test(navigator.userAgent || '');
+  let nativeStart = 0;
+  let nativeStatus = '';
+
+  function nativeCommand(action, at, left) {
+    if (!nativeApp) return '';
+    try { return window.prompt('1560.trip', JSON.stringify({action, at, left})); }
+    catch (_) { return ''; }
+  }
+
+  function armNative(previousStart = 0) {
+    if (!nativeApp) return;
+    nativeStatus = '';
+    nativeStart = 0;
+    if (trip?.autoArrival) {
+      const response = nativeCommand('start', trip.startedAt, Boolean(trip.leftArea));
+      if (response === 'ok') nativeStart = trip.startedAt;
+      else nativeStatus = response === 'permission' ? '화면 꺼짐 자동 도착 · 정확한 위치를 허용해 주세요'
+        : '화면 꺼짐 자동 도착 연결 실패 · GPS 다시 연결';
+    }
+    if (previousStart && previousStart !== nativeStart) nativeCommand('stop', previousStart);
+  }
+
+  function applyRecordedArrival(start, arrival, place) {
+    if (!trip || trip.startedAt !== start || !Number.isSafeInteger(arrival)
+        || arrival < start || arrival > Date.now() || !['', intersection, mainGate].includes(place)) return;
+    if (trip.arrivedAt !== null) {
+      if (!trip.arrivalPlace || trip.arrivedAt <= arrival) return;
+      trip.history = history(trip).filter(item => item.startedAt !== start || item.arrivedAt !== trip.arrivedAt);
+    }
+    trip.arrivedAt = arrival;
+    delete trip.autoArrival;
+    delete trip.scheduled;
+    delete trip.leftArea;
+    delete trip.gateAnnouncementPending;
+    trip.arrivalPlace = place;
+    trip.history = history(trip);
+    nativeStart = 0;
+    nativeStatus = '';
+    save();
+  }
+
+  function restoreNative() {
+    if (nativeApp) {
+      try {
+        const state = JSON.parse(nativeCommand('state'));
+        if (nativeStart && !state.active && trip?.autoArrival) nativeStatus = '화면 꺼짐 자동 도착 중지 · GPS 다시 연결';
+        nativeStart = state.active;
+        applyRecordedArrival(state.start, state.arrival, state.place);
+      } catch (_) {}
+    }
+    const hash = window.location?.hash || '';
+    const match = /^#tripArrival=(\d+),(\d+),([^,]*)$/.exec(hash);
+    if (match) {
+      try { applyRecordedArrival(Number(match[1]), Number(match[2]), decodeURIComponent(match[3])); }
+      catch (_) {}
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    }
+  }
   let watch = null;
   let generation = 0;
   let gpsState = 'waiting';
@@ -434,7 +493,7 @@ const TripTimerRecords = (() => {
     if (trip?.scheduled && trip.startedAt <= now) {
       delete trip.scheduled;
       save();
-      queueChime('departure', trip.startedAt);
+      if (nativeStart !== trip.startedAt) queueChime('departure', trip.startedAt);
     }
   }
 
@@ -463,10 +522,11 @@ const TripTimerRecords = (() => {
     showTime(departTime, next?.at ?? trip?.startedAt ?? null, now);
     showTime(arriveTime, trip?.arrivedAt ?? null, now);
     storageNote.hidden = persistent;
-    backgroundAlert.hidden = !(scheduled || running) || !/Android/i.test(navigator.userAgent || '');
+    backgroundAlert.hidden = nativeApp || !(scheduled || running) || !/Android/i.test(navigator.userAgent || '');
     if (!backgroundAlert.hidden) {
       const href = 'intent://trip?at=' + trip.startedAt + '&bus=' + (trip.busNo || 0)
-        + '&left=' + Number(Boolean(trip.leftArea)) + '#Intent;scheme=alarm1560trip;package=kr.palcheonjo.trip1560;end';
+        + '&left=' + Number(Boolean(trip.leftArea)) + '#Intent;scheme=alarm1560trip;package=kr.palcheonjo.trip1560.background;'
+        + 'S.browser_fallback_url=' + encodeURIComponent('https://gusibzo.github.io/1560-timetable/downloads/1560-background-arrival-1.1.apk') + ';end';
       if (backgroundAlert.getAttribute('href') !== href) backgroundAlert.setAttribute('href', href);
     }
 
@@ -480,10 +540,14 @@ const TripTimerRecords = (() => {
       else detail = trip.leftArea ? '경희대 사거리·정문 도착 감지 중' : '출발 구역을 벗어나면 도착 감지를 시작해요';
     }
     if (trip?.arrivalPlace && !message) detail = '자동 도착 · ' + trip.arrivalPlace;
+    if (trip?.autoArrival && nativeApp) detail = nativeStart === trip.startedAt
+      ? '화면 꺼짐 자동 도착 켜짐 · 경희대 사거리·정문' : nativeStatus || detail;
     locationBar.hidden = !detail;
     if (locationStatus.textContent !== detail) locationStatus.textContent = detail;
     retry.hidden = (!trip?.autoArrival && !waitingForGate(now)) || gpsState === 'unsupported' ||
       (gpsState === 'ready' && now - lastFix <= 25000);
+
+    if (trip?.autoArrival && nativeApp) retry.hidden = nativeStart === trip.startedAt;
 
     const selected = scheduled || running ? trip.startedAt : null;
     const busNo = selected !== null ? trip.busNo ?? null : null;
@@ -523,6 +587,12 @@ const TripTimerRecords = (() => {
     const startedAt = trip?.startedAt;
     if (persistent) trip = read();
     if (!isRunning() || trip.startedAt !== startedAt || (place && !trip.leftArea)) return false;
+    if (nativeStart === startedAt) {
+      restoreNative();
+      if (!isRunning()) { update(); return false; }
+      nativeCommand('stop', startedAt);
+      nativeStart = 0;
+    }
     trip.arrivedAt = Math.max(startedAt, at);
     delete trip.autoArrival;
     delete trip.leftArea;
@@ -592,11 +662,11 @@ const TripTimerRecords = (() => {
 
   function syncWatch(now) {
     const gatePending = waitingForGate(now);
-    if ((!trip?.autoArrival && !gatePending) || document.hidden) {
+    if ((!trip?.autoArrival && !gatePending) || (nativeStart && nativeStart === trip?.startedAt)) {
       if (watch !== null) stopWatch();
       return;
     }
-    if (gpsState === 'denied' || gpsState === 'unsupported') return;
+    if (document.hidden || gpsState === 'denied' || gpsState === 'unsupported') return;
     if (watch !== null) {
       // Some browsers stop emitting watch callbacks while the phone stays in one place.
       if ((isRunning() || gatePending) && now >= nextProbeAt && now - lastFix >= 15000
@@ -641,7 +711,7 @@ const TripTimerRecords = (() => {
 
   function needsScreen(now) {
     const nearDeparture = trip?.scheduled && trip.startedAt - now <= 120000;
-    const gpsActive = gpsState !== 'denied' && gpsState !== 'unsupported'
+    const gpsActive = !nativeStart && gpsState !== 'denied' && gpsState !== 'unsupported'
       && ((trip?.autoArrival && isRunning()) || waitingForGate(now));
     return (nearDeparture || gpsActive) && !document.hidden;
   }
@@ -683,6 +753,7 @@ const TripTimerRecords = (() => {
     if (persistent) trip = read();
     const now = Date.now();
     advance(now);
+    const previousStart = nativeStart;
     const {tripTime, tripDay, tripBus} = button.dataset;
     const date = departureDate(tripTime, now);
     const selected = date.getTime();
@@ -697,6 +768,7 @@ const TripTimerRecords = (() => {
     }
     if (tripBus) trip.busNo = Number(tripBus);
     trip.reservedDeparture = true;
+    armNative(previousStart);
     enableChimeAudio();
     if (gpsState === 'denied') gpsState = 'waiting';
     message = '';
@@ -710,6 +782,7 @@ const TripTimerRecords = (() => {
     advance(Date.now());
     if (isRunning() || (wasScheduled && !trip?.scheduled)) { update(); return; }
     const records = history(trip);
+    const previousStart = nativeStart;
     if (trip?.scheduled) {
       trip = records.length ? {version:1, ...records[0], history:records} : null;
     } else {
@@ -718,12 +791,13 @@ const TripTimerRecords = (() => {
       if (busNo > 0) trip.busNo = busNo;
       if (gpsState === 'denied') gpsState = 'waiting';
     }
+    armNative(previousStart);
     message = '';
     save();
     update();
     if (isRunning()) {
       enableChimeAudio();
-      queueChime('departure', trip.startedAt);
+      if (nativeStart !== trip.startedAt) queueChime('departure', trip.startedAt);
     }
   });
   arrive.addEventListener('click', () => {
@@ -743,6 +817,7 @@ const TripTimerRecords = (() => {
     gpsState = 'waiting';
     message = '';
     stopWatch();
+    armNative(nativeStart);
     update();
   });
 
@@ -768,6 +843,7 @@ const TripTimerRecords = (() => {
       trip.autoArrival = true;
       save();
     }
+    restoreNative();
     const now = Date.now();
     for (const event of storedSounds(now)) {
       if (!pendingChimes.some(item => item.kind === event.kind && item.at === event.at)) {
@@ -778,6 +854,12 @@ const TripTimerRecords = (() => {
     update();
   }
   window.addEventListener('pageshow', restore);
+  window.addEventListener('hashchange', restore);
+  window.addEventListener('trip-native-change', restore);
+  window.addEventListener('trip-location-granted', () => {
+    if (persistent) trip = read();
+    if (trip?.autoArrival) { armNative(); update(); }
+  });
   window.addEventListener('pagehide', () => {
     stopWatch();
     wakeRequested = false;
@@ -794,6 +876,7 @@ const TripTimerRecords = (() => {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) update();
     else {
+      nextProbeAt = 0;
       resumeChimeAudio();
       restore();
     }

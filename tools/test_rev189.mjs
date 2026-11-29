@@ -14,14 +14,14 @@ assert.match(html, /class="trip-readout">\s*<p[^>]*>.*id="tripDepartTime".*<\/p>
 const key = 'bus1560-trip-timer-v1';
 const base = Date.parse('2026-11-10T14:59:50Z'); // 23:59:50 in Korea.
 const recordings = JSON.parse(html.match(/<script id="tripVoiceAudio" type="application\/json">([^<]+)<\/script>/)[1]);
-function boot(storage, initial = base, blocked = false, holidays = [], AudioContext, timetableRows = [], selected = '') {
+function boot(storage, initial = base, blocked = false, holidays = [], AudioContext, timetableRows = [], selected = '', mobile = {}) {
   const nodes = new Map(), windowEvents = {}, documentEvents = {};
   let now = initial, interval, nextWatch = 0;
   const watches = new Map();
   const slots = [];
   const probes = [];
   let rebuild;
-  const navigator = {userAgent:'Android', geolocation:{
+  const navigator = {userAgent:mobile.prompt ? 'Android TripTimetable1560/1' : 'Android', geolocation:{
     watchPosition(success, error) { const id = ++nextWatch; watches.set(id, {success, error}); return id; },
     clearWatch(id) { watches.delete(id); },
     getCurrentPosition(success, error) { probes.push({success, error}); }
@@ -50,7 +50,7 @@ function boot(storage, initial = base, blocked = false, holidays = [], AudioCont
       constructor(callback) { rebuild = callback; }
       observe(target) { assert.equal(target, node('rows')); }
     },
-    window:{AudioContext, addEventListener(name, cb) { windowEvents[name] = cb; }},
+    window:{...mobile, AudioContext, addEventListener(name, cb) { windowEvents[name] = cb; }},
     localStorage:{getItem(k) { if (blocked) throw Error('blocked'); return storage[k] ?? null; },
       removeItem(k) { if (blocked) throw Error('blocked'); delete storage[k]; },
       setItem(k, value) { if (blocked) throw Error('blocked'); storage[k] = value; }},
@@ -213,7 +213,7 @@ const reopened = boot({}, slot - 10000);
 reopened.reserve('9:20');
 reopened.doc.hidden = true;
 reopened.documentEvents.visibilitychange();
-assert.equal(reopened.watches.size, 0);
+assert.equal(reopened.watches.size, 1, 'Keep the current watch across a visibility change');
 reopened.at(slot + 14000);
 reopened.doc.hidden = false;
 reopened.documentEvents.visibilitychange();
@@ -536,3 +536,54 @@ console.log('Trip timer: one-tap correction while running, persistent selection,
 console.log('Rev195: manual and restored trips use GPS, stationary GPS fallback, and moderate location error passed');
 console.log('Rev195: time selection, scheduled start, holiday rollover, GPS departure and return, both destinations, permission retry, and manual arrival passed');
 console.log('Rev189: trip start/arrival, sleep and reload recovery, midnight, fixed result, new trip, repeated taps, cross-tab restoration and unavailable/corrupt storage passed');
+
+// Restoring the page must use the first native GPS arrival even if JS never ran while hidden.
+const nativeState = {active:0, start:0, arrival:0, place:''};
+const mobile = {prompt(_, raw) {
+  const cmd = JSON.parse(raw);
+  if (cmd.action === 'state') return JSON.stringify(nativeState);
+  if (cmd.action === 'start') nativeState.active = cmd.at;
+  if (cmd.action === 'stop' && nativeState.active === cmd.at) nativeState.active = 0;
+  return 'ok';
+}};
+const backgroundData = {};
+const tripApp = boot(backgroundData, slot - 1000, false, [], undefined, rows, '2', mobile);
+tripApp.reserve('9:20', 'weekday', 2);
+assert.equal(nativeState.active, slot);
+assert.equal(tripApp.watches.size, 0, 'One location tracker owns the trip');
+tripApp.doc.hidden = true;
+tripApp.documentEvents.visibilitychange();
+Object.assign(nativeState, {active:0, start:slot, arrival:slot + 600000, place:'경희대 정문'});
+tripApp.at(slot + 900000);
+tripApp.doc.hidden = false;
+tripApp.documentEvents.visibilitychange();
+assert.equal(tripApp.node('tripStatus').textContent, '운행 완료');
+assert.equal(tripApp.node('tripArriveTime').textContent, '09:30:00');
+assert.equal(tripApp.node('tripCompletedDuration').textContent, '00:10:00');
+assert.equal(tripApp.node('tripDepartLabel').textContent, '2번 다음 출발');
+tripApp.windowEvents['trip-native-change']();
+tripApp.windowEvents.pageshow();
+assert.deepEqual(JSON.parse(backgroundData[key]).history, [{startedAt:slot, arrivedAt:slot+600000}]);
+const relaunched = boot(backgroundData, slot + 1800000, false, [], undefined, rows, '2', mobile);
+assert.equal(relaunched.node('tripArriveTime').textContent, '09:30:00');
+relaunched.click('tripDepart');
+relaunched.windowEvents['trip-native-change']();
+assert.equal(relaunched.node('tripStatus').textContent, '운행 중', 'Ignore the previous native trip');
+
+// The Android companion can hand the recorded time back to the original browser.
+const back = {location:{hash:'', pathname:'/1560-timetable/', search:'?v=212'},
+  history:{replaceState() { back.location.hash = ''; }}};
+const chromeData = {[key]:JSON.stringify({version:1, startedAt:slot, arrivedAt:null, autoArrival:true, leftArea:true, busNo:2})};
+const chrome = boot(chromeData, slot+900000, false, [], undefined, rows, '2', back);
+chrome.fix(37.247333, 127.078440);
+assert.equal(JSON.parse(chromeData[key]).arrivedAt, slot+900000);
+back.location.hash = '#tripArrival=' + slot + ',' + (slot+600000) + ',' + encodeURIComponent('경희대 정문');
+chrome.windowEvents.hashchange();
+assert.deepEqual(JSON.parse(chromeData[key]).history, [{startedAt:slot, arrivedAt:slot+600000}]);
+assert.equal(chrome.node('tripArriveTime').textContent, '09:30:00');
+assert.equal(back.location.hash, '');
+chrome.click('tripDepart');
+back.location.hash = '#tripArrival=' + slot + ',' + (slot+10000) + ',';
+chrome.windowEvents.hashchange();
+assert.equal(chrome.node('tripStatus').textContent, '운행 중');
+console.log('Background arrival: pause, original GPS time, late browser return, reload and duplicate/previous trip checks passed');
