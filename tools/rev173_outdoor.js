@@ -26,6 +26,7 @@
   }
   const button = document.getElementById('outdoorTempBtn');
   const value = document.getElementById('outdoorTempValue');
+  const source = document.getElementById('outdoorTempSource');
   const icon = document.getElementById('outdoorWeatherIcon');
   const MAX_AGE = 45 * 60 * 1000;
   let busy = false, retryTimer = null, failures = 0, problem = '';
@@ -55,6 +56,30 @@
       .map(row => ({...row, km:distance(coords, row)})).filter(row => row.km <= maxKm)
       .sort((a,b) => a.km - b.km)[0];
   }
+  // KMA's 5 km Lambert grid. Match the containing cell, including on a
+  // boundary between two cells. GPS is used only on the phone.
+  function localReading(data, coords) {
+    if (coords.accuracy > 1000 || !Array.isArray(data.cells)) return null;
+    const rad = Math.PI / 180;
+    const tangent = lat => Math.tan(Math.PI / 4 + lat * rad / 2);
+    const n = Math.log(Math.cos(30*rad) / Math.cos(60*rad)) / Math.log(tangent(60) / tangent(30));
+    const scale = 6371.00877 / 5 * tangent(30) ** n * Math.cos(30*rad) / n;
+    const radius = scale / tangent(coords.latitude) ** n;
+    const angle = (coords.longitude - 126) * rad * n;
+    const x = Math.round(43 + radius * Math.sin(angle));
+    const y = Math.round(136 + scale / tangent(38) ** n - radius * Math.cos(angle));
+    return data.cells.find(row => row && row.x === x && row.y === y
+      && fresh(row.observedAt,30*60000) && validTemperature(row));
+  }
+  function validTemperature(row) {
+    return Number.isFinite(row.temperature) && Math.abs(row.temperature) <= 60;
+  }
+  function readingAt(data, coords) {
+    const local = localReading(data, coords);
+    if (local) return {row:local, source:'동네'};
+    const station = nearest(data.stations.filter(validTemperature),coords,MAX_AGE,30);
+    return station ? {row:station, source:'관측소'} : null;
+  }
   function isDay(coords) {
     // Solar elevation, including the usual sunrise/sunset refraction allowance.
     const now = new Date(), rad = Math.PI / 180;
@@ -78,7 +103,8 @@
     else if (/맑음/.test(description)) code = 0;
     return weatherCondition(code, isDay(coords));
   }
-  function state(text, detail, condition) {
+  function state(text, detail, condition, caption = '') {
+    if (source) source.textContent = caption;
     value.textContent = text;
     icon.innerHTML = condition?.svg || '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" focusable="false"><path d="M18 29V10a6 6 0 0 1 12 0v19a10 10 0 1 1-12 0Z" fill="#fff" stroke="#286290" stroke-width="3"/><path d="M24 15v19" stroke="#e54848" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="37" r="5" fill="#e54848"/></svg>';
     icon.hidden = false;
@@ -100,13 +126,20 @@
     });
   }
   async function quickPosition() {
+    let coarse;
     try {
       const position = await locate({enableHighAccuracy:false,maximumAge:60000,timeout:2500});
-      if (usablePosition(position)) return position;
+      if (usablePosition(position)) {
+        if (position.coords.accuracy <= 1000) return position;
+        coarse = position;
+      }
     } catch (error) { if (error.code === 1 || error.code === 0) throw error; }
-    const position = await locate({enableHighAccuracy:true,maximumAge:30000,timeout:5000});
-    if (!usablePosition(position)) throw {code:'position'};
-    return position;
+    try {
+      const position = await locate({enableHighAccuracy:true,maximumAge:30000,timeout:5000});
+      if (usablePosition(position) && (!coarse || position.coords.accuracy < coarse.coords.accuracy)) return position;
+    } catch (error) { if (!coarse || error.code === 1) throw error; }
+    if (coarse && usablePosition(coarse)) return coarse;
+    throw {code:'position'};
   }
   function validSnapshot(data) {
     return data?.schema === 1 && data.source === '기상청 날씨누리' && fresh(data.fetchedAt)
@@ -145,21 +178,25 @@
       const [position,initialData] = await Promise.all([quickPosition(),getSnapshot()]);
       let data = initialData;
       const coords = position.coords;
-      let station = nearest(data.stations.filter(row => Number.isFinite(row.temperature) && row.temperature >= -60 && row.temperature <= 60),coords,MAX_AGE,30);
-      if (!station) {
+      let reading = readingAt(data,coords);
+      if (!reading) {
         data = await fetchSnapshot();
-        station = nearest(data.stations.filter(row => Number.isFinite(row.temperature) && row.temperature >= -60 && row.temperature <= 60),coords,MAX_AGE,30);
+        reading = readingAt(data,coords);
       }
-      if (!station) throw Error('No recent nearby KMA observation');
+      if (!reading) throw Error('No recent nearby KMA reading');
+      const {row} = reading;
       const sky = nearest(data.conditions,coords,90*60*1000,70);
       const condition = sky ? conditionFor(sky.description,coords) : null;
-      const time = new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'}).format(new Date(station.observedAt));
-      const text = station.temperature.toFixed(1) + '°C';
-      const detail = '기상청 관측 기온 ' + text + ' · ' + station.name + ' 관측소 · ' + time + ' 관측 · 현재 위치에서 약 ' + station.km.toFixed(1) + 'km'
+      const time = new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'}).format(new Date(row.observedAt));
+      const text = row.temperature.toFixed(1) + '°C';
+      const origin = reading.source === '동네' ? '기상청 날씨누리 현재 위치 동네 기온' :
+        '기상청 ' + row.name + ' 관측소 기온 (현재 위치에서 약 ' + row.km.toFixed(1) + 'km)';
+      const detail = origin + ' ' + text + ' · ' + time + ' 기준'
         + (sky && condition?.label ? ' · 날씨 그림: ' + sky.name + ' ' + sky.description : '');
+
       problem = ''; failures = 0;
       button.dataset.weatherState = 'ready';
-      state(text,detail,condition);
+      state(text,detail,condition,reading.source + ' ' + time);
       if (forceRefresh === true || Date.now() - lastFetch >= 300000) fetchSnapshot().then(() => { if (!busy) load(); }).catch(() => {});
     } catch (error) {
       button.dataset.weatherState = error.code === 1 ? 'permission' : 'unavailable';

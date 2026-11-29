@@ -76,6 +76,19 @@ def collect():
 if __name__ == '__main__':
     output = Path(sys.argv[1] if len(sys.argv) > 1 else '_site/weather/kma.json')
     output.parent.mkdir(parents=True, exist_ok=True)
-    data = collect()
+    # Prefer the same public, location-independent snapshot used by the app.
+    # If unavailable, the station collector still supplies an offline reading.
+    try:
+        request = Request('https://timetable-kma-feed.gusibzo.chatgpt.site/api/kma', headers={
+            'User-Agent':'1560-timetable-weather/1.0', 'Accept':'application/json'})
+        with urlopen(request, timeout=12) as response:
+            data = json.load(response)
+        age = datetime.now(timezone.utc).timestamp()*1000 - data['fetchedAt']
+        if not (data.get('schema') == 1 and data.get('source') == '기상청 날씨누리'
+                and -60000 <= age <= 15*60000 and data.get('cells')
+                and isinstance(data.get('stations'), list) and isinstance(data.get('conditions'), list)):
+            raise ValueError('Local snapshot unavailable')
+    except (OSError, ValueError, KeyError, TypeError):
+        data = collect()
     output.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     print(f"KMA snapshot: {len(data['stations'])} stations, {len(data['conditions'])} sky reports")
