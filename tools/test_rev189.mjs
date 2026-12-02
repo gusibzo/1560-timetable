@@ -17,7 +17,8 @@ const base = Date.parse('2026-11-10T14:59:50Z'); // 23:59:50 in Korea.
 const recordings = JSON.parse(html.match(/<script id="tripVoiceAudio" type="application\/json">([^<]+)<\/script>/)[1]);
 function boot(storage, initial = base, blocked = false, holidays = [], AudioContext, timetableRows = [], selected = '', mobile = {}) {
   const nodes = new Map(), windowEvents = {}, documentEvents = {};
-  let now = initial, interval, nextWatch = 0;
+  let now = initial, interval, nextWatch = 0, nextFrame = 0;
+  const frames = new Map();
   const watches = new Map();
   const slots = [];
   const probes = [];
@@ -27,18 +28,32 @@ function boot(storage, initial = base, blocked = false, holidays = [], AudioCont
     clearWatch(id) { watches.delete(id); },
     getCurrentPosition(success, error) { probes.push({success, error}); }
   }};
-  const node = id => {
-    if (!nodes.has(id)) nodes.set(id, {textContent:'', dataset:{}, attrs:{}, events:{},
+  const makeNode = () => ({textContent:'', value:'', dataset:{}, attrs:{}, events:{}, style:{}, children:[],
+      clientWidth:420, clientHeight:380,
       addEventListener(name, cb) { this.events[name] = cb; },
       getAttribute(name) { return this.attrs[name] ?? null; },
       setAttribute(name, value) { this.attrs[name] = value; },
-      removeAttribute(name) { delete this.attrs[name]; }});
+      removeAttribute(name) { delete this.attrs[name]; },
+      appendChild(child) { this.children.push(child); return child; },
+      replaceChildren(...children) { this.children = children; },
+      add(child) { this.children.push(child); },
+      remove() {}, setPointerCapture() {}, releasePointerCapture() {},
+      getBoundingClientRect() { return {left:0, top:0, width:this.clientWidth, height:this.clientHeight}; }});
+  const node = id => {
+    if (!nodes.has(id)) {
+      const item = makeNode();
+      const markup = html.match(new RegExp('<[a-zA-Z0-9-]+\\b[^>]*\\bid="' + id + '"[^>]*>'))?.[0] || '';
+      item.hidden = /\bhidden(?:\s|=|>)/.test(markup);
+      item.value = /\bvalue="([^"]*)"/.exec(markup)?.[1] || '';
+      if (id === 'tripTargetRadius') item.value = '10';
+      nodes.set(id, item);
+    }
     return nodes.get(id);
   };
   node('rows').querySelectorAll = () => slots;
   node('tripVoiceAudio').textContent = JSON.stringify(recordings);
   class Clock extends Date { static now() { return now; } }
-  const doc = {hidden:false, getElementById:node, querySelectorAll:()=>[],
+  const doc = {hidden:false, getElementById:node, querySelectorAll:()=>[], createElement:makeNode,
     addEventListener(name, cb) { documentEvents[name] = cb; }};
   const dates = html.match(/<script id="rev141-korea-date">([\s\S]*?)<\/script>/)[1];
   vm.runInNewContext(dates + '\n' + core + '\n' + code, {Date:Clock, document:doc, navigator,
@@ -51,6 +66,10 @@ function boot(storage, initial = base, blocked = false, holidays = [], AudioCont
       constructor(callback) { rebuild = callback; }
       observe(target) { assert.equal(target, node('rows')); }
     },
+    ResizeObserver: class { observe() {} },
+    Option: class { constructor(text, value) { this.textContent = text; this.value = value; } },
+    requestAnimationFrame(cb) { const id = ++nextFrame; frames.set(id, cb); return id; },
+    cancelAnimationFrame(id) { frames.delete(id); },
     window:{...mobile, AudioContext, addEventListener(name, cb) { windowEvents[name] = cb; }},
     localStorage:{getItem(k) { if (blocked) throw Error('blocked'); return storage[k] ?? null; },
       removeItem(k) { if (blocked) throw Error('blocked'); delete storage[k]; },

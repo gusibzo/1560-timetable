@@ -36,6 +36,14 @@
 #tripLocation{flex:1;min-width:0;margin:0;padding:0;text-align:left;font-size:10px;line-height:1.25}
 #tripTimer #tripGpsRetry{min-height:28px;padding:2px 4px;font-size:10px}
 #tripStorageNote{margin-top:6px;font-size:11px;color:#ffdf58}
+#tripTargetSummary{line-height:1.5}
+#tripTimer .trip-target-panel{grid-column:1/-1;min-width:0;width:100%}
+.sticky-head:has(#tripTargetForm:not([hidden])){position:static!important}
+#tripTargetForm{font-size:16px;line-height:1.5}
+#tripTargetForm label{display:block;margin:8px 0 5px;font-size:16px;font-weight:700}
+#tripTargetForm input,#tripTargetForm select{max-width:100%;padding:8px 10px;border:1px solid #91acc3;border-radius:7px;background:#fff;color:#122b49;font-size:16px}
+#tripTargetForm p{line-height:1.55}
+#tripTargetMap button{box-shadow:0 1px 5px #10233438}
 @media(max-width:360px){#tripTimer{padding:9px 8px}#tripTimer .trip-controls{gap:6px}#tripTimer button{font-size:17px}#tripTimer .trip-times{font-size:11px}}
 </style>
 <section id="tripTimer" data-native-arrival data-state="idle" aria-label="출발·도착 운행 타이머">
@@ -66,6 +74,41 @@
     <button type="submit">기록</button><button type="button" id="tripCancelEdit">취소</button>
     <p id="tripArrivalError" role="status" hidden>출발 이후부터 현재까지의 시각을 입력해 주세요.</p>
   </form>
+  <div class="trip-target-panel" style="margin:8px 0;display:grid;gap:6px">
+    <button id="tripTargetToggle" type="button" aria-expanded="false" aria-controls="tripTargetForm" style="min-height:48px;background:#284d70;color:white;font-size:16px">📍 도착 위치 설정</button>
+    <span id="tripTargetSummary" role="status" style="font-size:14px"></span>
+    <form id="tripTargetForm" hidden style="padding:8px;border:1px solid #7694b1;border-radius:8px">
+      <label for="tripTargetName">도착지 이름</label>
+      <input id="tripTargetName" maxlength="40" value="내 도착지" style="width:100%;min-height:44px;box-sizing:border-box;font:inherit">
+      <label for="tripTargetRadius">감지 반경</label>
+      <select id="tripTargetRadius" style="width:100%;min-height:44px;font:inherit">
+        <option value="10" selected>10m (기본)</option><option value="20">20m</option><option value="30">30m</option><option value="40">40m</option><option value="60">60m</option><option value="80">80m</option><option value="100">100m</option>
+      </select>
+      <button id="tripTargetHere" type="button" style="width:100%;min-height:48px;margin:8px 0;font-size:16px">현재 위치 불러오기</button>
+      <label for="tripTargetRecent">최근 도착지</label>
+      <select id="tripTargetRecent" style="width:100%;min-height:44px;font:inherit"><option value="">최근 저장 장소 선택</option></select>
+      <p style="font-size:14px;margin:8px 0">지도를 움직여 중앙 핀을 실제 정차 위치에 맞추세요. 실선 원은 설정 반경입니다.</p>
+      <div id="tripTargetMap" role="region" aria-label="도착 위치 지도" style="height:340px;position:relative;overflow:hidden;touch-action:none;background:#dbe7cf;border:1px solid #7694b1;border-radius:8px;isolation:isolate">
+        <div id="tripTargetTiles" aria-hidden="true" style="position:absolute;inset:0;overflow:hidden;pointer-events:none"></div>
+        <div id="tripTargetCircle" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid #007dba;border-radius:50%;background:#40b6ed30;box-sizing:border-box;pointer-events:none"></div>
+        <div aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);font-size:30px;line-height:1;color:#d94426;text-shadow:0 1px 3px #fff;pointer-events:none">▼</div>
+        <div style="position:absolute;top:8px;left:8px;display:grid;gap:4px">
+          <button id="tripMapPlus" type="button" aria-label="지도 확대" style="min-width:46px;min-height:46px;background:white;color:#111;font-size:24px">+</button>
+          <button id="tripMapMinus" type="button" aria-label="지도 축소" style="min-width:46px;min-height:46px;background:white;color:#111;font-size:24px">−</button>
+        </div>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" style="position:absolute;bottom:0;right:0;background:white;color:#075c83;padding:3px;font-size:11px">© OpenStreetMap contributors</a>
+      </div>
+      <button id="tripMapChoose" type="button" style="width:100%;min-height:48px;margin:8px 0;background:#83c9ed;color:#102334;font-size:16px">이곳을 도착지로 선택</button>
+      <p id="tripMapNote" role="status" style="font-size:13px"></p>
+      <label for="tripTargetLat">위도</label>
+      <input id="tripTargetLat" type="number" step="any" min="-85.05112878" max="85.05112878" required style="width:100%;min-height:44px;box-sizing:border-box;font:inherit">
+      <label for="tripTargetLon">경도</label>
+      <input id="tripTargetLon" type="number" step="any" min="-180" max="180" required style="width:100%;min-height:44px;box-sizing:border-box;font:inherit">
+      <button type="submit" style="width:100%;min-height:48px;margin:8px 0;background:#a6f1da;color:#103d31;font-size:16px">이 위치를 도착지로 저장</button>
+      <button id="tripTargetReset" type="button" style="width:100%;min-height:44px">기존 경희대 도착지 사용</button>
+      <p id="tripTargetNote" role="status" style="font-size:13px"></p>
+    </form>
+  </div>
   <div class="trip-audio">
     <button id="tripSoundCheck" type="button" aria-label="출발·도착 음성 확인" title="출발·도착 음성 확인"><span aria-hidden="true">🔊</span></button>
     <p id="tripSoundStatus" role="status" hidden></p>
@@ -84,6 +127,13 @@ const TripTimerRecords = (() => {
   const validTime = value => Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000 - 32400000;
   const completed = record => record && validTime(record.startedAt) &&
     validTime(record.arrivedAt) && record.arrivedAt >= record.startedAt;
+
+  function validTarget(t) {
+    return !!t && typeof t.name === 'string' && t.name.trim().length > 0 && t.name.length <= 40
+      && Number.isFinite(t.latitude) && Math.abs(t.latitude) <= 85.05112878
+      && Number.isFinite(t.longitude) && Math.abs(t.longitude) <= 180
+      && [10,20,30,40,60,80,100].includes(t.radius);
+  }
 
   function history(trip) {
     if (!trip) return [];
@@ -125,6 +175,7 @@ const TripTimerRecords = (() => {
         if (validTime(trip.leftAt) && trip.leftAt >= trip.startedAt) saved.leftAt = trip.leftAt;
       }
     }
+    if (validTarget(trip.customTarget)) saved.customTarget = trip.customTarget;
     if (trip.reservedDeparture === true || saved.scheduled) saved.reservedDeparture = true;
     if (/^[a-f0-9-]{36}$/.test(trip.returnToken || '')) saved.returnToken = trip.returnToken;
     if (Number.isSafeInteger(trip.busNo) && trip.busNo > 0) saved.busNo = trip.busNo;
@@ -140,7 +191,7 @@ const TripTimerRecords = (() => {
     return `${pad(Math.floor(seconds/3600))}:${pad(Math.floor(seconds/60)%60)}:${pad(seconds%60)}`;
   }
 
-  return {key, arrivalKey, history, read, duration};
+  return {key, arrivalKey, history, read, duration, validTarget};
 })();
 </script>
 <script id="rev189-trip-timer">
@@ -185,6 +236,227 @@ const TripTimerRecords = (() => {
     // The 1560 arrival stop, number 29038, is west of the gate structure.
     {name:mainGate, latitude:37.2474500, longitude:127.0778667}
   ];
+  const targetKey = key + '-custom-destination-v1';
+  const validTarget = TripTimerRecords.validTarget;
+  const readTarget = () => {
+    try { const t = JSON.parse(localStorage.getItem(targetKey)); return validTarget(t) ? t : null; }
+    catch (_) { return null; }
+  };
+  const targetToggle = document.getElementById('tripTargetToggle');
+  const targetForm = document.getElementById('tripTargetForm');
+  const targetSummary = document.getElementById('tripTargetSummary');
+  const targetNote = document.getElementById('tripTargetNote');
+  const targetName = document.getElementById('tripTargetName');
+  const targetRadius = document.getElementById('tripTargetRadius');
+  const targetLat = document.getElementById('tripTargetLat');
+  const targetLon = document.getElementById('tripTargetLon');
+  const activeTarget = () => validTarget(trip?.customTarget) ? trip.customTarget : null;
+  const targetLabel = () => activeTarget()?.name || '경희대 사거리·정문';
+  const mapNode = document.getElementById('tripTargetMap');
+  const tileLayer = document.getElementById('tripTargetTiles');
+  const mapCircle = document.getElementById('tripTargetCircle');
+  const mapNote = document.getElementById('tripMapNote');
+  const recentSelect = document.getElementById('tripTargetRecent');
+  const recentKey = targetKey + '-recent';
+  let mapCenter = {latitude:37.247333, longitude:127.078440};
+  let mapZoom = 19, mapDrag = null, mapFrame = 0, mapTiles = new Map();
+  const clampLat = lat => Math.max(-85.05112878, Math.min(85.05112878, lat));
+  const wrapLon = lon => ((lon + 180) % 360 + 360) % 360 - 180;
+  function project(p, z) {
+    const n = 256 * 2 ** z, rad = clampLat(p.latitude) * Math.PI / 180;
+    return {x:(p.longitude + 180) / 360 * n, y:(1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n};
+  }
+  function unproject(x, y, z) {
+    const n = 256 * 2 ** z;
+    return {latitude:clampLat(Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0,Math.min(n,y)) / n))) * 180 / Math.PI), longitude:wrapLon(x / n * 360 - 180)};
+  }
+  function drawTargetMap() {
+    mapFrame = 0;
+    if (!mapNode || targetForm.hidden || !mapNode.clientWidth) return;
+    const w = mapNode.clientWidth, h = mapNode.clientHeight, p = project(mapCenter,mapZoom);
+    const left = p.x - w/2, top = p.y - h/2, count = 2 ** mapZoom;
+    const needed = new Set();
+    for (let x = Math.floor(left/256); x <= Math.floor((left+w)/256); x++) {
+      for (let y = Math.floor(top/256); y <= Math.floor((top+h)/256); y++) {
+        if (y < 0 || y >= count) continue;
+        const id = mapZoom + '/' + x + '/' + y;
+        needed.add(id);
+        let img = mapTiles.get(id);
+        if (!img) {
+          img = document.createElement('img'); img.alt = ''; img.draggable = false;
+          img.style.cssText = 'position:absolute;width:256px;height:256px;max-width:none;pointer-events:none';
+          img.addEventListener('error', () => { mapNote.textContent = '지도 타일을 불러오지 못했습니다. 인터넷 연결 또는 직접 좌표 입력을 확인하세요.'; });
+          img.src = 'https://tile.openstreetmap.org/' + mapZoom + '/' + ((x%count+count)%count) + '/' + y + '.png';
+          tileLayer.appendChild(img); mapTiles.set(id,img);
+        }
+        img.style.left = (x*256-left) + 'px'; img.style.top = (y*256-top) + 'px';
+      }
+    }
+    for (const [id,img] of mapTiles) if (!needed.has(id)) { img.remove(); mapTiles.delete(id); }
+    const metresPerPixel = 156543.03392804097 * Math.cos(mapCenter.latitude*Math.PI/180) / 2**mapZoom;
+    const diameter = 2*Number(targetRadius.value)/metresPerPixel;
+    mapCircle.style.width = diameter + 'px'; mapCircle.style.height = diameter + 'px';
+  }
+  function requestMapDraw() {
+    if (!mapFrame && !targetForm.hidden) mapFrame = requestAnimationFrame(drawTargetMap);
+  }
+  function setMapCenter(lat,lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>85.05112878 || Math.abs(lon)>180) return;
+    mapCenter = {latitude:lat,longitude:wrapLon(lon)}; requestMapDraw();
+  }
+  function cancelTargetRequest() {
+    targetRequest++;
+    targetBusy = false;
+  }
+  function chooseMapCenter() {
+    cancelTargetRequest();
+    targetLat.value = mapCenter.latitude.toFixed(7); targetLon.value = mapCenter.longitude.toFixed(7);
+    mapNote.textContent = '중앙 핀 좌표 선택 완료 · 반경 ' + targetRadius.value + 'm. 아래 저장 버튼으로 확정하세요.';
+  }
+  function recentTargets() {
+    try { const rows=JSON.parse(localStorage.getItem(recentKey)); return Array.isArray(rows) ? rows.filter(validTarget).slice(0,8) : []; }
+    catch (_) { return []; }
+  }
+  function refreshRecent() {
+    if (!recentSelect) return;
+    recentSelect.replaceChildren(new Option('최근 저장 장소 선택',''));
+    recentTargets().forEach((t,i)=>recentSelect.add(new Option(t.name + ' · ' + t.radius + 'm',String(i))));
+  }
+  function addRecent(t) {
+    try { const rows=recentTargets().filter(r=>r.name!==t.name || r.latitude!==t.latitude || r.longitude!==t.longitude);
+      localStorage.setItem(recentKey,JSON.stringify([t,...rows].slice(0,8))); } catch (_) {}
+    refreshRecent();
+  }
+  recentSelect?.addEventListener('change',()=>{
+    if (recentSelect.value==='') return;
+    const t=recentTargets()[Number(recentSelect.value)]; if (!t) return;
+    targetName.value=t.name; targetRadius.value=String(t.radius);
+    setMapCenter(t.latitude,t.longitude); chooseMapCenter();
+  });
+  function changeMapZoom(delta) { mapZoom=Math.max(13,Math.min(19,mapZoom+delta)); requestMapDraw(); }
+  document.getElementById('tripMapPlus')?.addEventListener('click',()=>changeMapZoom(1));
+  document.getElementById('tripMapMinus')?.addEventListener('click',()=>changeMapZoom(-1));
+  document.getElementById('tripMapChoose')?.addEventListener('click',chooseMapCenter);
+  targetRadius?.addEventListener('change',()=>{cancelTargetRequest(); requestMapDraw();});
+  for (const field of [targetLat,targetLon]) field?.addEventListener('change',()=>{
+    cancelTargetRequest();
+    if(targetLat.value.trim() && targetLon.value.trim()) setMapCenter(Number(targetLat.value),Number(targetLon.value));
+  });
+  for (const field of [targetLat,targetLon]) field?.addEventListener('input',cancelTargetRequest);
+  mapNode?.addEventListener('pointerdown',e=>{
+    if (e.target.closest('button,a') || mapDrag || (e.pointerType==='mouse' && e.button!==0)) return;
+    cancelTargetRequest();
+    const p=project(mapCenter,mapZoom);
+    mapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,p,moved:false};
+    mapNode.setPointerCapture(e.pointerId);
+  });
+  mapNode?.addEventListener('pointermove',e=>{
+    if(!mapDrag || mapDrag.id!==e.pointerId) return;
+    const dx=e.clientX-mapDrag.x,dy=e.clientY-mapDrag.y;
+    if(Math.hypot(dx,dy)>4) mapDrag.moved=true;
+    if(mapDrag.moved) { mapCenter=unproject(mapDrag.p.x-dx,mapDrag.p.y-dy,mapZoom); requestMapDraw(); }
+  });
+  function endMapDrag(e) {
+    if(!mapDrag || mapDrag.id!==e.pointerId) return;
+    const drag=mapDrag; mapDrag=null;
+    if(e.type==='pointerup' && !drag.moved) {
+      const box=mapNode.getBoundingClientRect(),p=project(mapCenter,mapZoom);
+      mapCenter=unproject(p.x+e.clientX-box.left-box.width/2,p.y+e.clientY-box.top-box.height/2,mapZoom);
+    }
+    if(e.type==='pointercancel') mapCenter=unproject(drag.p.x,drag.p.y,mapZoom);
+    requestMapDraw();
+    if (e.type==='pointerup') chooseMapCenter();
+  }
+  mapNode?.addEventListener('pointerup',endMapDrag);
+  mapNode?.addEventListener('pointercancel',endMapDrag);
+  mapNode?.addEventListener('wheel',e=>{e.preventDefault();changeMapZoom(e.deltaY<0?1:-1);},{passive:false});
+  if(typeof ResizeObserver==='function' && mapNode) new ResizeObserver(requestMapDraw).observe(mapNode);
+  let targetCandidate = null;
+  let targetRequest = 0;
+  let targetBusy = false;
+  function rememberTargetForRun() {
+    const t = readTarget();
+    if (t) trip.customTarget = t;
+    else delete trip.customTarget;
+    targetCandidate = null;
+  }
+  function showTarget() {
+    if (!targetSummary) return;
+    const t = readTarget();
+    if (!t && panel.getAttribute('data-require-custom-target') !== null) {
+      targetSummary.textContent = '저장한 도착지가 없습니다. 지도에서 선택해 주세요.';
+      return;
+    }
+    const active = (trip?.scheduled || isRunning()) ? activeTarget() : null;
+    const savedText = t ? t.name + ' · 반경 ' + t.radius + 'm' : '기본 경희대 사거리·정문';
+    targetSummary.textContent = '저장 도착지: ' + savedText +
+      ((trip?.scheduled || isRunning()) && JSON.stringify(t) !== JSON.stringify(active)
+       ? ' / 이번 운행: ' + targetLabel() : '');
+  }
+  function loadTargetForm() {
+    cancelTargetRequest();
+    const t = readTarget();
+    targetName.value = t?.name || '내 도착지';
+    targetRadius.value = String(t?.radius || 10);
+    targetLat.value = t ? String(t.latitude) : '';
+    targetLon.value = t ? String(t.longitude) : '';
+    targetNote.textContent = '안전한 정차 상태에서 등록하세요. 저장한 위치는 다음 새 운행부터 적용됩니다.';
+    mapNote.textContent = '';
+    mapZoom=19;
+    setMapCenter(t?.latitude ?? 37.247333,t?.longitude ?? 127.078440);
+    refreshRecent(); requestMapDraw();
+  }
+  targetToggle?.addEventListener('click', () => {
+    targetForm.hidden = !targetForm.hidden;
+    targetToggle.setAttribute('aria-expanded', String(!targetForm.hidden));
+    if (!targetForm.hidden) loadTargetForm();
+    else cancelTargetRequest();
+  });
+  document.getElementById('tripTargetHere')?.addEventListener('click', () => {
+    if (!navigator.geolocation?.getCurrentPosition) { targetNote.textContent = 'GPS 미지원'; return; }
+    const request = ++targetRequest;
+    targetBusy = true;
+    targetNote.textContent = '정확한 GPS 위치 확인 중…';
+    const failed = () => {
+      if (request !== targetRequest) return;
+      targetBusy = false;
+      targetNote.textContent = '위치 확인 실패. 정확한 위치 권한을 확인하세요.';
+    };
+    try { navigator.geolocation.getCurrentPosition(({coords,timestamp}) => {
+      if (request !== targetRequest) return;
+      targetBusy = false;
+      if (![coords.latitude, coords.longitude, coords.accuracy, timestamp].every(Number.isFinite)
+          || Math.abs(coords.latitude) > 85.05112878 || Math.abs(coords.longitude) > 180
+          || coords.accuracy <= 0 || coords.accuracy > Math.min(25, Number(targetRadius.value))
+          || Date.now() - timestamp > 15000 || timestamp > Date.now() + 3000) {
+        targetNote.textContent = 'GPS 오차가 설정 반경보다 크거나 위치가 오래되었습니다. 실외에서 다시 시도하세요.'; return;
+      }
+      targetLat.value = String(coords.latitude);
+      targetLon.value = String(coords.longitude);
+      setMapCenter(coords.latitude,coords.longitude);
+      targetNote.textContent = 'GPS 오차 약 ' + Math.round(coords.accuracy) + 'm. 저장 버튼을 눌러 확정하세요.';
+    }, failed, {enableHighAccuracy:true, maximumAge:0, timeout:20000}); }
+    catch (_) { failed(); }
+  });
+  targetForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    if (targetBusy) { targetNote.textContent = 'GPS 확인 중입니다.'; return; }
+    if (!targetLat.value.trim() || !targetLon.value.trim()) { targetNote.textContent = '좌표를 입력하세요.'; return; }
+    const t = {name:targetName.value.trim(), latitude:Number(targetLat.value), longitude:Number(targetLon.value), radius:Number(targetRadius.value)};
+    if (!validTarget(t)) { targetNote.textContent = '이름 또는 좌표·반경을 확인하세요.'; return; }
+    try { localStorage.setItem(targetKey, JSON.stringify(t)); }
+    catch (_) { targetNote.textContent = '저장 실패. 브라우저 저장 권한을 확인하세요.'; return; }
+    addRecent(t);
+    targetNote.textContent = '저장 완료. 다음 새 운행부터 적용됩니다.';
+    render();
+  });
+  document.getElementById('tripTargetReset')?.addEventListener('click', () => {
+    cancelTargetRequest();
+    try { localStorage.removeItem(targetKey); }
+    catch (_) { targetNote.textContent = '설정 삭제 실패'; return; }
+    loadTargetForm(); render();
+    targetNote.textContent = '기본 위치로 복원했습니다. 다음 새 운행부터 적용됩니다.';
+  });
   const arrivalRadius = 120;
   const departureRadius = 220;
   const maxAccuracy = 100;
@@ -207,18 +479,19 @@ const TripTimerRecords = (() => {
     if (!nativeApp) return;
     nativeStatus = '';
     nativeStart = 0;
-    if (trip?.autoArrival) {
+    if (trip?.autoArrival && !activeTarget()) {
       const response = nativeCommand('start', trip.startedAt, Boolean(trip.leftArea));
       if (response === 'ok') nativeStart = trip.startedAt;
       else nativeStatus = response === 'permission' ? '화면 꺼짐 자동 도착 · 정확한 위치를 허용해 주세요'
         : '화면 꺼짐 자동 도착 연결 실패 · GPS 다시 연결';
     }
+    if (trip?.autoArrival && activeTarget()) nativeStatus = '직접 지정 도착지 · 화면 켜짐 GPS 감지';
     if (previousStart && previousStart !== nativeStart) nativeCommand('stop', previousStart);
   }
 
   function applyRecordedArrival(start, arrival, place) {
     if (!trip || trip.startedAt !== start || !Number.isSafeInteger(arrival)
-        || arrival < start || arrival > Date.now() || !['', intersection, mainGate].includes(place)) return;
+        || arrival < start || arrival > Date.now() || activeTarget() || !['', intersection, mainGate].includes(place)) return;
     if (trip.arrivedAt !== null) {
       if (trip.enteredArrival || trip.arrivedAt <= arrival) return;
       trip.history = history(trip).filter(item => item.startedAt !== start || item.arrivedAt !== trip.arrivedAt);
@@ -241,7 +514,10 @@ const TripTimerRecords = (() => {
       try {
         const state = JSON.parse(nativeCommand('state'));
         if (nativeStart && !state.active && trip?.autoArrival) nativeStatus = '화면 꺼짐 자동 도착 중지 · GPS 다시 연결';
-        nativeStart = state.active;
+        if (activeTarget()) {
+          if (state.active === trip.startedAt) nativeCommand('stop', state.active);
+          nativeStart = 0;
+        } else nativeStart = state.active;
         applyRecordedArrival(state.start, state.arrival, state.place);
       } catch (_) {}
     }
@@ -263,6 +539,9 @@ const TripTimerRecords = (() => {
   let generation = 0;
   let gpsState = 'waiting';
   let lastFix = 0;
+  let lastSeenFix = 0;
+  let lastAccuracy = 0;
+  let lastDistance = null;
   let nextProbeAt = 0;
   let hiddenAt = 0;
   let editingStart = null;
@@ -342,8 +621,10 @@ const TripTimerRecords = (() => {
 
   function loadVoices(context) {
     loadingVoices = true;
-    const recordings = JSON.parse(document.getElementById('tripVoiceAudio').textContent);
-    Promise.allSettled(Object.entries(recordings).map(async ([kind, encoded]) => {
+    let recordings = {};
+    try { recordings = JSON.parse(document.getElementById('tripVoiceAudio')?.textContent || '{}') || {}; }
+    catch (_) {}
+    Promise.allSettled(Object.entries(recordings).filter(([,encoded])=>typeof encoded === 'string').map(async ([kind, encoded]) => {
       const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
       const buffer = await context.decodeAudioData(bytes.buffer);
       if (context === chimeAudio) voices[kind] = buffer;
@@ -378,7 +659,9 @@ const TripTimerRecords = (() => {
     if (kind === 'gate-voice') return playVoice('gate', start);
     if (kind === 'gate') return playVoice('gate', playArrival(start) + 0.15);
     const departureEnd = playVoice('departure', playNotes(departureNotes, start) + 0.1);
-    return kind === 'preview' ? playAnnouncement('gate', departureEnd + 0.4) : departureEnd;
+    if (kind !== 'preview') return departureEnd;
+    return activeTarget() || readTarget() || panel.getAttribute('data-require-custom-target') !== null
+      ? playArrival(departureEnd + 0.4) : playAnnouncement('gate', departureEnd + 0.4);
   }
 
   function flushChime() {
@@ -586,6 +869,7 @@ const TripTimerRecords = (() => {
   function render(now = Date.now()) {
     const scheduled = Boolean(trip?.scheduled);
     const running = isRunning();
+    const needsTarget = panel.getAttribute('data-require-custom-target') !== null && !readTarget();
     const elapsedTime = trip && !scheduled ? (running ? now : trip.arrivedAt) - trip.startedAt : 0;
     elapsed.textContent = duration(elapsedTime);
     const next = nextTripDeparture(now);
@@ -599,9 +883,9 @@ const TripTimerRecords = (() => {
     countdown.hidden = !scheduled;
     if (scheduled) remaining.textContent = remainingTime(trip.startedAt, now);
     panel.dataset.state = scheduled ? 'scheduled' : running ? 'running' : trip ? 'arrived' : 'idle';
-    const label = scheduled ? '출발 예약' : running ? '운행 중' : trip ? '운행 완료' : '출발 대기';
+    const label = scheduled ? '출발 예약' : running ? '운행 중' : trip ? '운행 완료' : needsTarget ? '도착 위치를 먼저 저장하세요' : '출발 대기';
     if (status.textContent !== label) status.textContent = label;
-    depart.disabled = running;
+    depart.disabled = running || (!scheduled && needsTarget);
     depart.textContent = scheduled ? '예약 취소' : trip && !running ? '새 출발' : '출발';
     arrive.disabled = !running;
     editArrival.hidden = !running;
@@ -611,7 +895,8 @@ const TripTimerRecords = (() => {
     showTime(departTime, next?.at ?? trip?.startedAt ?? null, now);
     showTime(arriveTime, trip?.arrivedAt ?? null, now);
     storageNote.hidden = persistent;
-    backgroundAlert.hidden = nativeApp || !(scheduled || running) || !/Android/i.test(navigator.userAgent || '');
+    showTarget();
+    backgroundAlert.hidden = nativeApp || Boolean(activeTarget()) || !(scheduled || running) || !/Android/i.test(navigator.userAgent || '');
     if (!backgroundAlert.hidden) {
       const href = 'intent://trip?token=' + (trip.returnToken || '') + '&at=' + trip.startedAt + '&bus=' + (trip.busNo || 0)
         + '&left=' + Number(Boolean(trip.leftArea)) + '#Intent;scheme=alarm1560trip;package=kr.palcheonjo.trip1560.background;'
@@ -623,20 +908,27 @@ const TripTimerRecords = (() => {
     if (trip?.autoArrival && !message) {
       if (gpsState === 'denied') detail = '위치 권한을 허용해 주세요';
       else if (gpsState === 'unsupported') detail = 'GPS를 사용할 수 없어요 · 도착은 직접 누르세요';
-      else if (gpsState === 'weak') detail = 'GPS 정확도가 낮아요 · 휴대폰의 정확한 위치를 켜 주세요';
+      else if (gpsState === 'weak') detail = activeTarget()
+        ? 'GPS 오차 약 ' + Math.round(lastAccuracy) + 'm · 정확도 ' + (activeTarget().radius <= 30 ? activeTarget().radius : Math.min(40, activeTarget().radius / 2)) + 'm 이내 확인 대기'
+        : 'GPS 정확도가 낮아요 · 휴대폰의 정확한 위치를 켜 주세요';
       else if (gpsState !== 'ready' || now - lastFix > 25000) detail = 'GPS 위치 확인 중';
-      else if (scheduled) detail = 'GPS 연결됨 · 경희대 사거리·정문 자동 도착';
-      else detail = trip.leftArea ? '경희대 사거리·정문 도착 감지 중' : '출발 구역을 벗어나면 도착 감지를 시작해요';
+      else if (scheduled) detail = 'GPS 연결됨 · ' + targetLabel() + ' 자동 도착';
+      else detail = trip.leftArea ? targetLabel() + ' 도착 감지 중' : '도착지 주변을 충분히 벗어나면 도착 감지를 시작해요';
+      if (gpsState === 'ready' && activeTarget() && trip.leftArea && Number.isFinite(lastDistance)) {
+        detail += ' · 남은 거리 ' + Math.round(lastDistance) + 'm · 반경 ' + activeTarget().radius + 'm';
+        if (targetCandidate) detail += ' · 도착 위치 재확인 중';
+      }
     }
     if (trip?.arrivalPlace && !message) detail = '자동 도착 · ' + trip.arrivalPlace;
-    if (trip?.autoArrival && nativeApp) detail = nativeStart === trip.startedAt
+    if (trip?.autoArrival && activeTarget() && !message) detail += ' · 화면 켜짐 필요';
+    if (trip?.autoArrival && nativeApp && !activeTarget()) detail = nativeStart === trip.startedAt
       ? '화면 꺼짐 자동 도착 켜짐 · 경희대 사거리·정문' : nativeStatus || detail;
     locationBar.hidden = !detail;
     if (locationStatus.textContent !== detail) locationStatus.textContent = detail;
     retry.hidden = (!trip?.autoArrival && !waitingForGate(now)) || gpsState === 'unsupported' ||
       (gpsState === 'ready' && now - lastFix <= 25000);
 
-    if (trip?.autoArrival && nativeApp) retry.hidden = nativeStart === trip.startedAt;
+    if (trip?.autoArrival && nativeApp && !activeTarget()) retry.hidden = nativeStart === trip.startedAt;
 
     const selected = scheduled || running ? trip.startedAt : null;
     const busNo = selected !== null ? trip.busNo ?? null : null;
@@ -665,9 +957,13 @@ const TripTimerRecords = (() => {
 
   function stopWatch() {
     generation++;
+    targetCandidate = null;
     if (watch !== null) navigator.geolocation.clearWatch(watch);
     watch = null;
     lastFix = 0;
+    lastSeenFix = 0;
+    lastAccuracy = 0;
+    lastDistance = null;
     nextProbeAt = 0;
     if (gpsState === 'ready' || gpsState === 'weak') gpsState = 'waiting';
   }
@@ -691,12 +987,12 @@ const TripTimerRecords = (() => {
     delete trip.leftAt;
     if (place) trip.arrivalPlace = place;
     if (enteredArrival) trip.enteredArrival = true;
-    if (place === intersection) trip.gateAnnouncementPending = true;
+    if (!activeTarget() && place === intersection) trip.gateAnnouncementPending = true;
     trip.history = history(trip);
     message = '';
     save(true);
     update();
-    if (!enteredArrival) queueChime(place === mainGate ? 'gate' : 'arrival', trip.arrivedAt);
+    if (!enteredArrival) queueChime(!activeTarget() && place === mainGate ? 'gate' : 'arrival', trip.arrivedAt);
     return true;
   }
 
@@ -710,18 +1006,27 @@ const TripTimerRecords = (() => {
   }
 
   function nearestStop(coords) {
+    const t = activeTarget();
+    if (t) return {metres:rev92DistanceMetres(coords, t), place:t.name};
     const distances = destinations.map(stop => rev92DistanceMetres(coords, stop));
     const metres = Math.min(...distances);
     return {metres, place:destinations[distances.indexOf(metres)].name};
   }
 
   function insideArrival(metres, accuracy) {
+    const t = activeTarget();
+    // At small radii, use the measured position and a separate accuracy gate.
+    // Requiring metres + accuracy <= 10m would often miss a genuine stop.
+    if (t && t.radius <= 30) return accuracy <= t.radius && metres <= t.radius;
+    if (t) return accuracy <= Math.min(40, t.radius / 2) && metres + accuracy <= t.radius;
     return metres + Math.min(25, accuracy / 3) <= arrivalRadius;
   }
 
   // On return to the timetable, the device may still have a precise GPS fix
   // from the screen-off interval. Only a fix after a confirmed departure counts.
   function recoverGpsArrival(pausedAt) {
+    // Custom arrival requires two fresh live fixes; never infer a historical arrival.
+    if (activeTarget()) return;
     if (!isRunning() || !trip.leftArea || nativeStart === trip.startedAt || document.hidden
         || !navigator.geolocation?.getCurrentPosition || gpsState === 'denied') return;
     const since = Math.max(trip.leftAt || pausedAt, trip.startedAt);
@@ -747,11 +1052,19 @@ const TripTimerRecords = (() => {
   function onPosition(position) {
     const now = Date.now();
     const {coords, timestamp} = position;
+    if (persistent) trip = read(true);
+    // A hidden-page callback cannot provide the two consecutive foreground
+    // confirmations required for a directly selected destination.
+    if (activeTarget() && document.hidden) { targetCandidate = null; return; }
     if (![coords.latitude, coords.longitude, coords.accuracy, timestamp].every(Number.isFinite)
-        || coords.accuracy <= 0 || timestamp <= lastFix
+        || Math.abs(coords.latitude) > 90 || Math.abs(coords.longitude) > 180
+        || coords.accuracy <= 0 || timestamp <= (activeTarget() ? lastSeenFix : lastFix)
         || timestamp < now - 25000 || timestamp > now + 3000) return;
+    if (activeTarget()) lastSeenFix = timestamp;
+    lastAccuracy = coords.accuracy;
     if (coords.accuracy > maxAccuracy) {
-      if (now - lastFix > 25000) {
+      targetCandidate = null;
+      if (activeTarget() || now - lastFix > 25000) {
         gpsState = 'weak';
         render(now);
       }
@@ -760,11 +1073,15 @@ const TripTimerRecords = (() => {
     lastFix = timestamp;
     gpsState = 'ready';
     advance(now);
+    const target = activeTarget();
+    const accurateForArrival = !target || coords.accuracy <= (target.radius <= 30 ? target.radius : Math.min(40, target.radius / 2));
+    if (!accurateForArrival) { targetCandidate = null; gpsState = 'weak'; }
     const trackingTrip = isRunning() && trip.autoArrival && timestamp >= trip.startedAt;
     if (trackingTrip || waitingForGate(now)) {
       const nearest = nearestStop(coords);
+      lastDistance = nearest.metres;
       if (trackingTrip && (!trip.leftArea || !trip.leftAt)
-          && nearest.metres - coords.accuracy >= departureRadius) {
+          && nearest.metres - coords.accuracy >= (activeTarget() ? activeTarget().radius + 100 : departureRadius)) {
         const startedAt = trip.startedAt;
         if (persistent) trip = read();
         if (isRunning() && trip.autoArrival && trip.startedAt === startedAt && !trip.leftAt) {
@@ -774,9 +1091,19 @@ const TripTimerRecords = (() => {
         }
       } else if ((!trackingTrip || trip.leftArea) && insideArrival(nearest.metres, coords.accuracy)) {
         const at = Math.floor(Math.min(timestamp, now));
-        if (trackingTrip && (!trip.leftAt || at > trip.leftAt)) finish(at, nearest.place);
-        else if (!trackingTrip && nearest.place === mainGate) announceGate(now, at);
-      }
+        if (trackingTrip && (!trip.leftAt || at > trip.leftAt)) {
+          if (!activeTarget()) finish(at, nearest.place);
+          else {
+            const candidate = targetCandidate;
+            if (!candidate || candidate.start !== trip.startedAt || candidate.ticket !== trip.returnToken || at - candidate.at > 25000) {
+              targetCandidate = {start:trip.startedAt, ticket:trip.returnToken, at};
+            } else if (at - candidate.at >= 3000) {
+              targetCandidate = null;
+              finish(at, nearest.place);
+            }
+          }
+        } else if (!trackingTrip && nearest.place === mainGate) announceGate(now, at);
+      } else targetCandidate = null;
     }
     update();
   }
@@ -822,6 +1149,7 @@ const TripTimerRecords = (() => {
   }
 
   function onGpsError(error) {
+    targetCandidate = null;
     if (error.code === 1) {
       gpsState = 'denied';
       stopWatch();
@@ -878,6 +1206,11 @@ const TripTimerRecords = (() => {
 
   function selectDeparture(button) {
     if (persistent) trip = read();
+    if (panel.getAttribute('data-require-custom-target') !== null && !readTarget() && !isRunning()) {
+      targetForm.hidden = false;
+      targetToggle.setAttribute('aria-expanded', 'true');
+      loadTargetForm(); render(); return;
+    }
     const now = Date.now();
     advance(now);
     const previousStart = nativeStart;
@@ -896,6 +1229,7 @@ const TripTimerRecords = (() => {
       const startedAt = nextDeparture(date, tripDay, now);
       if (startedAt === null) return;
       trip = {version:1, startedAt, arrivedAt:null, autoArrival:true, scheduled:true, history:history(trip)};
+      rememberTargetForRun();
     }
     if (tripBus) trip.busNo = Number(tripBus);
     trip.reservedDeparture = true;
@@ -911,6 +1245,11 @@ const TripTimerRecords = (() => {
     const wasScheduled = Boolean(trip?.scheduled);
     if (persistent) trip = read();
     advance(Date.now());
+    if (!trip?.scheduled && !isRunning() && panel.getAttribute('data-require-custom-target') !== null && !readTarget()) {
+      targetForm.hidden = false;
+      targetToggle.setAttribute('aria-expanded', 'true');
+      loadTargetForm(); render(); return;
+    }
     if (isRunning() || (wasScheduled && !trip?.scheduled)) { update(); return; }
     const records = history(trip);
     const previousStart = nativeStart;
@@ -918,6 +1257,7 @@ const TripTimerRecords = (() => {
       trip = records.length ? {version:1, ...records[0], history:records} : null;
     } else {
       trip = {version:1, startedAt:Date.now(), arrivedAt:null, autoArrival:true, history:records};
+      rememberTargetForRun();
       const busNo = Number(rev63SelectedBus());
       if (busNo > 0) trip.busNo = busNo;
       if (gpsState === 'denied') gpsState = 'waiting';
@@ -1041,12 +1381,14 @@ const TripTimerRecords = (() => {
   });
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === arrivalKey || event.key === soundKey || event.key === null) restore();
+    else if (event.key === targetKey) showTarget();
   });
   window.addEventListener('focus', resumeTrip);
   document.addEventListener('resume', resumeTrip);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (!hiddenAt) hiddenAt = Date.now();
+      targetCandidate = null;
       update();
     } else resumeTrip();
   });
