@@ -2,6 +2,9 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {boot,key,targetKey,base,html,assetRoot} from './test_rev216_harness.mjs';
 
+const revision=process.argv[3] || '216';
+const previousRevision=String(Number(revision)-1);
+assert.match(revision,/^\d+$/,'Expected a numeric build revision');
 const destination={name:'형님 도착지',latitude:37.247333,longitude:127.078440,radius:10};
 const targetStorage=()=>({[targetKey]:JSON.stringify(destination)});
 const offset=(metres,origin=destination)=>({latitude:origin.latitude+metres/111194.92664455874,longitude:origin.longitude});
@@ -26,20 +29,20 @@ const tests=[];
 const test=(name,run)=>tests.push({name,run});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('production build embeds one map picker and refreshes all Rev216 offline entry points',()=>{
+test('production build embeds one map picker and refreshes all Rev'+revision+' offline entry points',()=>{
   for(const id of ['tripTimer','tripTargetToggle','tripTargetForm','tripTargetMap','tripTargetRadius','tripTargetRecent']) {
     assert.equal((html.match(new RegExp('id="'+id+'"','g')) || []).length,1,'Exactly one integrated '+id);
   }
   assert.match(html,/<option value="10" selected>10m/);
   for(const file of ['index.html','cctv.html','alarm.html','timer-records.html']) {
     const built=readFileSync(assetRoot+'/'+file,'utf8');
-    if(file!=='timer-records.html') assert.ok(built.includes('Rev.216'),file+' exposes the new revision');
-    assert.ok(built.includes('sw.js?v=216'),file+' registers the new worker revision');
-    assert.ok(!built.includes('sw.js?v=215'),file+' does not retain the old worker registration');
+    if(file!=='timer-records.html') assert.ok(built.includes('Rev.'+revision),file+' exposes the new revision');
+    assert.ok(built.includes('sw.js?v='+revision),file+' registers the new worker revision');
+    assert.ok(!built.includes('sw.js?v='+previousRevision),file+' does not retain the old worker registration');
   }
   const worker=readFileSync(assetRoot+'/sw.js','utf8');
-  assert.ok(worker.includes('1560-timetable-rev216-v1'));
-  assert.ok(worker.includes('REVISION="216"'));
+  assert.ok(worker.includes('1560-timetable-rev'+revision+'-v1'));
+  assert.ok(worker.includes('REVISION="'+revision+'"'));
 });
 
 test('map selection: 10m default, explicit save, persistence, zero and invalid coordinates',()=>{

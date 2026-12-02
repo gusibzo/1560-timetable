@@ -5,6 +5,11 @@
 #tripTimer button{min-width:0;min-height:46px;padding:8px 4px;border:0;border-radius:11px;line-height:1.2;font-family:inherit;font-size:19px;font-weight:900;touch-action:manipulation;cursor:pointer}
 #tripDepart{background:#ffdf58;color:#122b49}
 #tripArrive{background:#a6eddd;color:#123d39}
+#tripTimer .trip-arrival-actions{grid-column:3;grid-row:1/span 2;display:grid;grid-template-rows:repeat(2,minmax(44px,1fr));min-width:0;align-self:stretch}
+#tripTimer .trip-arrival-actions>button{grid-column:auto;grid-row:auto;width:100%;min-height:44px;margin:0;padding:4px 2px}
+#tripTimer .trip-arrival-actions #tripArrive{border-radius:9px 9px 0 0}
+#tripTimer #tripTargetToggle{border-top:1px solid #aac3d9;border-radius:0 0 9px 9px;background:#284d70;color:#fff;font-size:14px;white-space:nowrap}
+#tripTimer #tripTargetToggle[aria-expanded="true"]{background:#ffdf58;color:#122b49}
 #tripTimer button:disabled{background:#334f6b;color:#b2c2d1;cursor:default}
 #tripTimer button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #tripTimer button:active:not(:disabled){transform:translateY(1px)}
@@ -36,10 +41,10 @@
 #tripLocation{flex:1;min-width:0;margin:0;padding:0;text-align:left;font-size:10px;line-height:1.25}
 #tripTimer #tripGpsRetry{min-height:28px;padding:2px 4px;font-size:10px}
 #tripStorageNote{margin-top:6px;font-size:11px;color:#ffdf58}
-#tripTargetSummary{line-height:1.5}
-#tripTimer .trip-target-panel{grid-column:1/-1;min-width:0;width:100%}
+#tripTargetSummary{display:block;margin:0 0 8px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+#tripTimer .trip-target-panel{display:contents}
 .sticky-head:has(#tripTargetForm:not([hidden])){position:static!important}
-#tripTargetForm{font-size:16px;line-height:1.5}
+#tripTargetForm{grid-column:1/-1;min-width:0;margin:8px 0;font-size:16px;line-height:1.5}
 #tripTargetForm label{display:block;margin:8px 0 5px;font-size:16px;font-weight:700}
 #tripTargetForm input,#tripTargetForm select{max-width:100%;padding:8px 10px;border:1px solid #91acc3;border-radius:7px;background:#fff;color:#122b49;font-size:16px}
 #tripTargetForm p{line-height:1.55}
@@ -61,7 +66,10 @@
         <output id="tripNextRemaining" role="timer" aria-labelledby="tripNextLabel" aria-live="off">00:00:00</output>
       </div>
     </div>
-    <button id="tripArrive" type="button" disabled>도착</button>
+    <div class="trip-arrival-actions" role="group" aria-label="도착과 위치 설정">
+      <button id="tripArrive" type="button" disabled>도착</button>
+      <button id="tripTargetToggle" type="button" aria-label="도착 위치 설정" title="도착 위치 설정" aria-expanded="false" aria-controls="tripTargetForm">위치 설정</button>
+    </div>
   </div>
   <div class="trip-times">
     <span id="tripCountdown" hidden>출발까지 <output id="tripRemaining" role="timer" aria-label="출발까지 남은 시간" aria-live="off">00:00:00</output></span>
@@ -74,10 +82,9 @@
     <button type="submit">기록</button><button type="button" id="tripCancelEdit">취소</button>
     <p id="tripArrivalError" role="status" hidden>출발 이후부터 현재까지의 시각을 입력해 주세요.</p>
   </form>
-  <div class="trip-target-panel" style="margin:8px 0;display:grid;gap:6px">
-    <button id="tripTargetToggle" type="button" aria-expanded="false" aria-controls="tripTargetForm" style="min-height:48px;background:#284d70;color:white;font-size:16px">📍 도착 위치 설정</button>
-    <span id="tripTargetSummary" role="status" style="font-size:14px"></span>
+  <div class="trip-target-panel">
     <form id="tripTargetForm" hidden style="padding:8px;border:1px solid #7694b1;border-radius:8px">
+      <span id="tripTargetSummary" role="status"></span>
       <label for="tripTargetName">도착지 이름</label>
       <input id="tripTargetName" maxlength="40" value="내 도착지" style="width:100%;min-height:44px;box-sizing:border-box;font:inherit">
       <label for="tripTargetRadius">감지 반경</label>
