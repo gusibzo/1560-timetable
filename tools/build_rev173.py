@@ -24,6 +24,7 @@ if count!=1:
 help_dialog = '''<dialog id="weatherProblem" aria-labelledby="weatherProblemTitle" style="max-width:min(90vw,400px);border:2px solid #60bfff;border-radius:18px;padding:22px;color:#123553;background:#e8f6ff;font:17px/1.6 system-ui">
 <h2 id="weatherProblemTitle" style="margin:0;font-size:22px">온도 확인</h2><p id="weatherProblemText"></p>
 <div style="display:flex;gap:10px"><button id="weatherTryAgain" type="button" style="font:inherit;font-weight:800;padding:10px 14px;border:0;border-radius:10px;background:#1766bb;color:white">다시 확인</button><button id="weatherProblemClose" type="button" style="font:inherit;padding:10px 14px;border:1px solid #8caac3;border-radius:10px;background:white">닫기</button></div>
+<p style="margin:12px 0 0"><a href="https://www.weather.go.kr/w/index.do" target="_blank" rel="noopener noreferrer" style="color:#14569c">기상청 날씨누리에서 확인</a></p>
 </dialog>'''
 html=html.replace('<script id="rev173-outdoor-script">',help_dialog+'\n<script id="rev173-outdoor-script">',1)
 html=html.replace('Rev.172','Rev.173').replace(registration,registration.replace('v=172','v=173'),1)

@@ -28,19 +28,22 @@
   const value = document.getElementById('outdoorTempValue');
   const source = document.getElementById('outdoorTempSource');
   const icon = document.getElementById('outdoorWeatherIcon');
+  const liveUrl = 'https://timetable-kma-feed.gusibzo.chatgpt.site/api/kma';
+  const publishedUrl = './weather/kma.json';
+  const storageKey = '1560-kma-observations-v1';
+  const pollInterval = 5 * 60000;
   const MAX_AGE = 45 * 60 * 1000;
   let busy = false, retryTimer = null, failures = 0, problem = '';
-  let dataRequest = null;
-  let snapshot = null, lastFetch = 0;
-  try { snapshot = JSON.parse(document.getElementById('kmaInitialSnapshot')?.textContent || 'null'); } catch (_) {}
+  let refreshAfterResume = false, lastFetch = 0, displayExpiresAt = 0;
+  let embedded = null, saved = null;
+  try { embedded = JSON.parse(document.getElementById('kmaInitialSnapshot')?.textContent || 'null'); } catch (_) {}
   function fresh(time, maxAge = MAX_AGE) {
     const age = Date.now() - time;
     return Number.isFinite(time) && age >= -5 * 60 * 1000 && age <= maxAge;
   }
   // Cache public observations only. GPS coordinates never enter storage.
   try {
-    const cached = JSON.parse(localStorage.getItem('1560-kma-observations-v1') || 'null');
-    if (validSnapshot(cached) && (!validSnapshot(snapshot) || cached.fetchedAt > snapshot.fetchedAt)) snapshot = cached;
+    saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
   } catch (_) {}
   function distance(a, b) {
     const rad = Math.PI / 180;
@@ -48,7 +51,7 @@
     return Math.hypot(x, a.latitude - b.latitude) * 111;
   }
   function validPoint(point) {
-    return Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 90
+    return Number.isFinite(point?.latitude) && Math.abs(point.latitude) <= 90
       && Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180;
   }
   function nearest(records, coords, maxAge, maxKm) {
@@ -72,7 +75,7 @@
       && fresh(row.observedAt,30*60000) && validTemperature(row));
   }
   function validTemperature(row) {
-    return Number.isFinite(row.temperature) && Math.abs(row.temperature) <= 60;
+    return Number.isFinite(row?.temperature) && Math.abs(row.temperature) <= 60;
   }
   function readingAt(data, coords) {
     const local = localReading(data, coords);
@@ -141,78 +144,144 @@
     if (coarse && usablePosition(coarse)) return coarse;
     throw {code:'position'};
   }
-  function validSnapshot(data) {
-    return data?.schema === 1 && data.source === '기상청 날씨누리' && fresh(data.fetchedAt)
+  function isSnapshot(data) {
+    return data?.schema === 1 && data.source === '기상청 날씨누리'
       && Array.isArray(data.stations) && Array.isArray(data.conditions);
   }
-  async function downloadSnapshot() {
+  function validSnapshot(data) {
+    return isSnapshot(data) && fresh(data.fetchedAt);
+  }
+  async function readSnapshot(url, timeoutMs) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(),12000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch('https://timetable-kma-feed.gusibzo.chatgpt.site/api/kma',
-        {signal:controller.signal,cache:'no-store',credentials:'omit'});
-      if (!response.ok) throw Error('KMA snapshot unavailable');
-      const data = await response.json();
-      if (!validSnapshot(data)) throw {code:'stale'};
-      snapshot = data; lastFetch = Date.now();
-      try { localStorage.setItem('1560-kma-observations-v1',JSON.stringify(data)); } catch (_) {}
-      return data;
+      const response = await fetch(url, {signal:controller.signal, cache:'no-store', credentials:'omit'});
+      if (response.ok) return await response.json();
+    } catch (_) {
+      // A network, timeout or JSON error affects only this source.
     } finally { clearTimeout(timer); }
+    return null;
   }
-  function fetchSnapshot() {
-    if (!dataRequest) dataRequest = downloadSnapshot().finally(() => { dataRequest = null; });
-    return dataRequest;
+  function bestReading(snapshots, coords) {
+    const matches = [];
+    for (const data of snapshots) {
+      if (!validSnapshot(data)) continue;
+      const reading = readingAt(data,coords);
+      if (reading) matches.push({...reading,data});
+    }
+    // Prefer this cell, then the nearest station. For the same place use the
+    // newest observation, even when the older response arrives last.
+    return matches.sort((a,b) => Number(b.source === '동네') - Number(a.source === '동네')
+      || (a.row.km ?? 0) - (b.row.km ?? 0) || b.row.observedAt - a.row.observedAt
+      || b.data.fetchedAt - a.data.fetchedAt)[0];
   }
-  function getSnapshot() {
-    // The snapshot arrives with the page. There is no second network wait on
-    // a normal startup; it is still checked against its real observation time.
-    if (validSnapshot(snapshot)) return Promise.resolve(snapshot);
-    return fetchSnapshot();
+  function showReading(reading, coords) {
+    const {row, data} = reading;
+    const sky = nearest(data.conditions,coords,90*60000,70);
+    const condition = sky ? conditionFor(sky.description,coords) : null;
+    const time = new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'}).format(new Date(row.observedAt));
+    const text = row.temperature.toFixed(1) + '°C';
+    const origin = reading.source === '동네' ? '기상청 날씨누리 현재 위치 동네 기온' :
+      '기상청 ' + row.name + ' 관측소 기온 (현재 위치에서 약 ' + row.km.toFixed(1) + 'km)';
+    const detail = origin + ' ' + text + ' · ' + time + ' 기준'
+      + (sky && condition?.label ? ' · 날씨 그림: ' + sky.name + ' ' + sky.description : '');
+    const dialog = document.getElementById('weatherProblem');
+    if (dialog?.open) dialog.close();
+    problem = '';
+    displayExpiresAt = Math.min(data.fetchedAt + MAX_AGE, row.observedAt + (reading.source === '동네' ? 30*60000 : MAX_AGE));
+    button.dataset.weatherState = 'ready';
+    state(text,detail,condition,reading.source + ' ' + time);
+    if (saved !== data) {
+      saved = data;
+      try { localStorage.setItem(storageKey,JSON.stringify(data)); } catch (_) {}
+    }
+  }
+  function retryLater() {
+    const delays = [15000, 30000, 60000, 120000];
+    const delay = delays[Math.min(failures++,delays.length - 1)];
+    retryTimer = setTimeout(() => { retryTimer = null; load(true); }, delay);
   }
   async function load(forceRefresh = false) {
     if (busy || document.hidden) return;
     busy = true;
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     try {
-      if (!value.textContent.endsWith('°C') || value.textContent === '--°C') state('--°C','기상청 기온과 현재 위치를 확인하고 있습니다');
-      const [position,initialData] = await Promise.all([quickPosition(),getSnapshot()]);
-      let data = initialData;
+      if (Date.now() > displayExpiresAt) state('--°C','현재 위치의 기온을 확인하고 있어요',null,'확인 중');
+      const snapshots = [embedded, saved];
+      const cold = !snapshots.some(validSnapshot);
+      // A phone reopening an old page starts both independent reads alongside
+      // GPS. Either source can paint without waiting for the slower one.
+      const positionRequest = quickPosition();
+      const live = cold ? readSnapshot(liveUrl,18000) : null;
+      const published = cold ? readSnapshot(publishedUrl,7000) : null;
+      const position = await positionRequest;
       const coords = position.coords;
-      let reading = readingAt(data,coords);
-      if (!reading) {
-        data = await fetchSnapshot();
-        reading = readingAt(data,coords);
+      const initial = bestReading(snapshots,coords);
+      if (initial) {
+        showReading(initial,coords);
+        if (forceRefresh !== true && Date.now() - lastFetch < pollInterval) return;
+      } else {
+        displayExpiresAt = 0;
+        state('--°C','현재 위치의 최신 관측자료를 확인하고 있어요',null,'확인 중');
       }
-      if (!reading) throw Error('No recent nearby KMA reading');
-      const {row} = reading;
-      const sky = nearest(data.conditions,coords,90*60*1000,70);
-      const condition = sky ? conditionFor(sky.description,coords) : null;
-      const time = new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'}).format(new Date(row.observedAt));
-      const text = row.temperature.toFixed(1) + '°C';
-      const origin = reading.source === '동네' ? '기상청 날씨누리 현재 위치 동네 기온' :
-        '기상청 ' + row.name + ' 관측소 기온 (현재 위치에서 약 ' + row.km.toFixed(1) + 'km)';
-      const detail = origin + ' ' + text + ' · ' + time + ' 기준'
-        + (sky && condition?.label ? ' · 날씨 그림: ' + sky.name + ' ' + sky.description : '');
-
-      problem = ''; failures = 0;
-      button.dataset.weatherState = 'ready';
-      state(text,detail,condition,reading.source + ' ' + time);
-      if (forceRefresh === true || Date.now() - lastFetch >= 300000) fetchSnapshot().then(() => { if (!busy) load(); }).catch(() => {});
+      async function receive(request) {
+        const data = await request;
+        if (!isSnapshot(data)) return false;
+        snapshots.push(data);
+        if (!validSnapshot(data) || !readingAt(data,coords)) return false;
+        if (!document.hidden && fresh(position.timestamp,60000)) {
+          showReading(bestReading(snapshots,coords),coords);
+        }
+        return true;
+      }
+      const liveResult = receive(live || readSnapshot(liveUrl,18000));
+      let updated;
+      if (!initial) {
+        const results = await Promise.all([liveResult, receive(published || readSnapshot(publishedUrl,7000))]);
+        updated = results.some(Boolean);
+      } else {
+        updated = await liveResult || await receive(readSnapshot(publishedUrl,7000));
+      }
+      if (document.hidden) return;
+      if (!fresh(position.timestamp,60000)) { refreshAfterResume = true; return; }
+      const current = bestReading(snapshots,coords);
+      if (!current) {
+        const reason = snapshots.some(validSnapshot) ? 'nearby' : snapshots.some(isSnapshot) ? 'stale' : 'network';
+        throw {code:reason};
+      }
+      showReading(current,coords);
+      if (updated) {
+        lastFetch = Date.now();
+        failures = 0;
+      } else {
+        retryLater();
+      }
     } catch (error) {
-      button.dataset.weatherState = error.code === 1 ? 'permission' : 'unavailable';
-      problem = error.code === 1 ? '휴대폰의 위치를 켜고, 브라우저 주소 옆 사이트 설정에서 위치 권한을 허용해 주세요.'
-        : error.code === 'position' || [0,2,3].includes(error.code) ? '현재 위치를 받지 못했어요. 휴대폰의 위치를 켠 뒤 다시 확인해 주세요.'
-        : '기상청 기온을 아직 받지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
+      displayExpiresAt = 0;
+      const denied = error.code === 1;
+      const locationFailed = error.code === 'position' || [0,2,3].includes(error.code);
+      button.dataset.weatherState = denied ? 'permission' : 'unavailable';
+      if (denied) {
+        problem = '이 사이트의 위치 권한을 허용한 뒤 다시 확인해 주세요.';
+      } else if (locationFailed) {
+        problem = '현재 위치를 확인하지 못했어요. 휴대폰의 위치를 켠 뒤 다시 확인해 주세요.';
+      } else if (error.code === 'stale') {
+        problem = '받아 둔 기온 자료가 오래되어 새 자료의 자동 갱신을 기다리고 있어요.';
+      } else if (error.code === 'nearby') {
+        problem = '현재 위치 주변의 최신 기온이 아직 없어요. 잠시 후 자동으로 다시 확인해요.';
+      } else {
+        problem = '기온 자료에 연결하지 못했어요. 연결이 돌아오면 자동으로 다시 확인해요.';
+      }
       const explanation = document.getElementById('weatherProblemText');
       if (explanation) explanation.textContent = problem;
-      // Recover transient failures before the regular five-minute refresh.
-      if (error.code !== 1 && ++failures <= 2) retryTimer = setTimeout(() => { retryTimer = null; load(true); }, failures * 15000);
-      state('--°C', error.code === 1 ? '휴대폰과 이 사이트의 정확한 위치 권한을 허용해 주세요'
-        : error.code === 'position' || [0,2,3].includes(error.code) ? '현재 위치를 확인하지 못했습니다. 위치 설정을 확인해 주세요'
-        : error.code === 'stale' ? '기상청 자료의 자동 갱신을 기다리고 있습니다. 잠시 후 다시 확인합니다'
-        : '가까운 기상청 관측소의 최신 자료를 받지 못했습니다. 잠시 후 다시 확인합니다');
+      state('--°C',problem,null,denied || locationFailed ? '위치 확인' : '갱신 대기');
+      if (!denied) retryLater();
     } finally {
       busy = false;
+      if (refreshAfterResume) {
+        refreshAfterResume = false;
+        load(true);
+      }
     }
   }
   button.addEventListener('click', event => {
@@ -229,8 +298,13 @@
   });
   document.getElementById('weatherProblemClose')?.addEventListener('click', () => document.getElementById('weatherProblem')?.close());
   load();
-  setInterval(() => load(true),5*60*1000);
-  document.addEventListener('visibilitychange',() => {if (!document.hidden) load();});
-  window.addEventListener('pageshow',load);
-  window.addEventListener('online',load);
+  setInterval(() => load(true),pollInterval);
+  function resume() {
+    if (document.hidden) return;
+    if (busy) refreshAfterResume = true;
+    else load(true);
+  }
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('pageshow',event => { if (event?.persisted) resume(); else load(); });
+  window.addEventListener('online',resume);
 })();

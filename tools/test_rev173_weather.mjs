@@ -7,9 +7,11 @@ assert.ok(html.indexOf('id="kmaInitialSnapshot"')<html.indexOf('id="rev173-outdo
 assert.doesNotMatch(code,/open-meteo|displayOffsetC|timeout:20000|setTimeout\(load,800/);
 let now=Date.parse('2026-10-28T21:40:00+09:00');
 class Clock extends Date {constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
-const flush=async()=>{for(let i=0;i<15;i++)await Promise.resolve();};
-function fixture({embedded=true,delayedGps=false,delayedNetwork=false,denied=false,stale=false,coarse=false,stored=null,networkError=false,cells=[],latitude=37.21,longitude=127.06,accuracy=15}={}) {
-  const nodes=new Map(),requests=[],positions=[],events={},intervals=[],timers=[];let resolveNetwork;
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+const liveUrl='https://timetable-kma-feed.gusibzo.chatgpt.site/api/kma';
+const publishedUrl='./weather/kma.json';
+function fixture({embedded=true,delayedGps=false,delayedNetwork=false,denied=false,stale=false,coarse=false,stored=null,networkError=false,cells=[],latitude=37.21,longitude=127.06,accuracy=15,respond}={}) {
+  const nodes=new Map(),requests=[],positions=[],events={},intervals=[],timers=[],pending=[];
   const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',innerHTML:'',dataset:{},events:{},addEventListener(k,fn){this.events[k]=fn;},showModal(){this.open=true;},close(){this.open=false;},setAttribute(k,v){this[k]=v;}});return nodes.get(id);};
   const data={schema:1,source:'기상청 날씨누리',fetchedAt:now-(stale?46*60000:0),stations:[
     {id:'550',name:'오산',latitude:37.1693,longitude:127.05271,temperature:4.1,observedAt:now-10*60000}],
@@ -21,8 +23,8 @@ function fixture({embedded=true,delayedGps=false,delayedNetwork=false,denied=fal
     navigator:{geolocation:{getCurrentPosition(ok,err,opts){positions.push({ok,err,opts});if(denied)err({code:1});else if(coarse&&positions.length===1)ok({...position,coords:{...position.coords,accuracy:12000}});else if(!delayedGps)ok({...position,timestamp:now});}}},
     document:{hidden:false,getElementById:node,addEventListener(k,fn){events[k]=fn;}},
     window:{addEventListener(k,fn){events[k]=fn;}},
-    fetch(url){requests.push(url);if(networkError)return Promise.reject(Error('offline'));return delayedNetwork?new Promise(r=>{resolveNetwork=()=>r({ok:true,json:async()=>data});}):Promise.resolve({ok:true,json:async()=>data});}});
-  return {node,requests,positions,events,data,position,intervals,timers,stored:()=>stored,resolveNetwork:()=>resolveNetwork?.()};
+    fetch(url){requests.push(url);if (respond) return respond(url,data); if(networkError)return Promise.reject(Error('offline'));const response={ok:true,json:async()=>data};return delayedNetwork?new Promise(r=>pending.push(()=>r(response))):Promise.resolve(response);}});
+  return {node,requests,positions,events,data,position,intervals,timers,stored:()=>stored,resolveNetwork:()=>pending.splice(0).forEach(resolve=>resolve())};
 }
 // A slow refresh request cannot hold up the first reading from embedded data.
 const fast=fixture({delayedGps:true,delayedNetwork:true});
@@ -37,7 +39,7 @@ assert.equal(fast.requests.length,1,'Refresh starts after the temperature is alr
 assert.ok(fast.requests.every(url=>url.startsWith('https://timetable-kma-feed.gusibzo.chatgpt.site/api/kma')&&!url.includes('latitude')));
 // Without embedded data, both requests begin together, not GPS then fetch.
 const parallel=fixture({embedded:false,delayedGps:true,delayedNetwork:true});
-assert.equal(parallel.positions.length,1);assert.equal(parallel.requests.length,1);
+assert.equal(parallel.positions.length,1);assert.deepEqual(parallel.requests,[liveUrl,publishedUrl]);
 parallel.resolveNetwork();parallel.positions[0].ok(parallel.position);await flush();
 assert.equal(parallel.node('outdoorTempValue').textContent,'4.1°C');
 const retry=fixture({coarse:true});await flush();
@@ -52,7 +54,8 @@ now+=1;await cadence.intervals[0][0]();await flush();assert.equal(cadence.reques
 const delayed=fixture({delayedNetwork:true});await flush();
 const openedAt=now;now+=2000;delayed.resolveNetwork();await flush();
 const afterInitial=delayed.requests.length;now=openedAt+300000;
-await delayed.intervals[0][0]();await flush();
+const refreshing=delayed.intervals[0][0]();await flush();
+delayed.resolveNetwork();await refreshing;
 assert.equal(delayed.requests.length,afterInitial+1,'A slow initial download must not postpone the first five-minute refresh to ten minutes');
 console.log('Rev173 embedded startup avoids a blocking download; GPS/data requests run concurrently; short GPS fallback, stale data and denied permission passed');
 
@@ -97,3 +100,65 @@ for (const opts of [{cells:[]}, {cells:[{...card,observedAt:now-31*60000}]},
   assert.match(fallback.node('outdoorTempSource').textContent,/^관측소 /);
 }
 console.log('KMA neighbourhood grid, adjacent cell, signed and zero readings, observation time and labelled station fallback passed');
+
+assert.match(html, /id="weatherProblem"[\s\S]*?href="https:\/\/www.weather.go.kr\/w\/index.do"[\s\S]*?<\/dialog>/);
+const ok = data => ({ok:true,json:async()=>data});
+const staleData = data => ({...data,fetchedAt:now-14*3600000});
+const nearby = data => ({...data,cells:[{...card,temperature:10.1,observedAt:now-10*60000}]});
+
+// Reopen a last-night publication with no usable local cache. Both sources
+// are independent: either can supply current KMA data.
+for (const usable of [liveUrl,publishedUrl]) {
+  const test = fixture({...bora,stale:true,respond(url,data) {
+    if (url === usable) return Promise.resolve(ok({...nearby(data),fetchedAt:now}));
+    return url === publishedUrl ? Promise.resolve(ok(staleData(data))) : Promise.reject(Error('connection lost'));
+  }});
+  await flush();
+  assert.deepEqual(test.requests,[liveUrl,publishedUrl]);
+  assert.equal(test.node('outdoorTempValue').textContent,'10.1°C');
+  assert.match(test.node('outdoorTempSource').textContent,/^동네 /);
+}
+let finishLive;
+const early = fixture({...bora,embedded:false,respond(url,data) {
+  if (url === publishedUrl) return Promise.resolve(ok(nearby(data)));
+  return new Promise(resolve=>{finishLive=()=>resolve(ok({...nearby(data),
+    cells:[{...card,temperature:3.2,observedAt:now-20*60000}]}));});
+}});
+await flush();
+assert.equal(early.node('outdoorTempValue').textContent,'10.1°C','Backup paints while the live request is pending');
+finishLive();await flush();
+assert.equal(early.node('outdoorTempValue').textContent,'10.1°C','A later reply cannot rewind the observation');
+assert.equal(early.positions.length,1,'Repainting a refresh does not reacquire GPS');
+
+// If a newer saved snapshot is partial, the newer timestamp alone cannot
+// discard an embedded cell. The same rule applies to a partial live refresh.
+const partial = fixture({...bora,cells:[card],respond:async(url,data)=>ok({...data,cells:[],fetchedAt:now+1000})});
+await flush();
+assert.equal(partial.node('outdoorTempValue').textContent,'5.0°C');
+assert.equal(JSON.parse(partial.stored()).cells[0].x,62);
+
+// Data past its observation limit must never be displayed, even if just downloaded.
+let connected=false;
+const expired = fixture({...bora,embedded:false,respond:async(url,data)=>ok(connected ? nearby(data) :
+  {...data,cells:[{...card,observedAt:now-3600000}],stations:[]})});
+await flush();
+assert.equal(expired.node('outdoorTempValue').textContent,'--°C');
+assert.equal(expired.node('outdoorTempSource').textContent,'갱신 대기');
+expired.node('outdoorTempBtn').events.click({button:0,preventDefault(){}});
+assert.ok(expired.node('weatherProblem').open);
+connected=true;expired.events.online();await flush();
+assert.equal(expired.node('outdoorTempValue').textContent,'10.1°C');
+assert.equal(expired.node('weatherProblem').open,false,'Dismiss obsolete failure text after recovery');
+assert.equal(expired.node('outdoorTempBtn').dataset.weatherState,'ready');
+
+// Restore an old open tab. Freshness and GPS are evaluated at resume time.
+const sleeper = fixture({...bora,cells:[card],respond:async(url,data)=>ok(connected ? {
+  ...nearby(data),fetchedAt:now} : staleData(data))});
+await flush();
+now+=14*3600000;
+connected=false;sleeper.events.visibilitychange();await flush();
+assert.equal(sleeper.node('outdoorTempValue').textContent,'--°C');
+connected=true;sleeper.node('weatherTryAgain').events.click();await flush();
+assert.equal(sleeper.node('outdoorTempValue').textContent,'10.1°C');
+assert.ok(sleeper.requests.every(url=>url===liveUrl||url===publishedUrl));
+console.log('Cold start, independent fallback, out-of-order replies, stale observations, resume and recovery passed');
