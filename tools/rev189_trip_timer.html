@@ -22,6 +22,12 @@
 #tripTimer .trip-times>span{white-space:nowrap}
 #tripTimer .trip-times>span:last-child{grid-column:2;text-align:right}
 #tripTimer .trip-times time{color:#fff;font-weight:800}
+#tripTimer #tripEditArrival{min-height:30px;padding:2px 0;background:transparent;color:#d9edff;text-decoration:underline;font-size:13px}
+#tripArrivalForm{margin:4px 0 8px;padding:8px;border:1px solid #7694b1;border-radius:8px}
+#tripArrivalForm label{display:block;margin-bottom:4px;font-size:13px}
+#tripArrivalForm input{box-sizing:border-box;max-width:100%;padding:5px;font:inherit}
+#tripTimer #tripArrivalForm button{min-height:34px;padding:3px 10px;margin:4px 4px 0 0;font-size:14px}
+#tripArrivalError{margin:4px 0 0;color:#ffdf58;font-size:13px}
 #tripRemaining{color:#82caff;font-weight:800}
 #tripTimer .trip-audio{grid-column:1/-1;display:flex;align-items:center;gap:5px;margin-top:2px}
 #tripTimer #tripSoundCheck{flex:0 0 33px;min-height:32px;padding:0;border:1px solid #aac3d9;background:transparent;color:#fff;font-size:15px}
@@ -52,8 +58,14 @@
   <div class="trip-times">
     <span id="tripCountdown" hidden>출발까지 <output id="tripRemaining" role="timer" aria-label="출발까지 남은 시간" aria-live="off">00:00:00</output></span>
     <span id="tripCompletedElapsed" hidden>운행 <output id="tripCompletedDuration">00:00:00</output></span>
-    <span>도착 <time id="tripArriveTime">--:--:--</time></span>
+    <span><span id="tripArrivalReadout">도착 <time id="tripArriveTime">--:--:--</time></span><button id="tripEditArrival" type="button" aria-expanded="false" aria-controls="tripArrivalForm" hidden>도착 시각 입력</button></span>
   </div>
+  <form id="tripArrivalForm" hidden>
+    <label for="tripActualArrival">실제 도착 날짜와 시각 (한국 시간)</label>
+    <input type="datetime-local" id="tripActualArrival" step="1" required>
+    <button type="submit">기록</button><button type="button" id="tripCancelEdit">취소</button>
+    <p id="tripArrivalError" role="status" hidden>출발 이후부터 현재까지의 시각을 입력해 주세요.</p>
+  </form>
   <div class="trip-audio">
     <button id="tripSoundCheck" type="button" aria-label="출발·도착 음성 확인" title="출발·도착 음성 확인"><span aria-hidden="true">🔊</span></button>
     <p id="tripSoundStatus" role="status" hidden></p>
@@ -68,6 +80,7 @@
 <script id="trip-records-core">
 const TripTimerRecords = (() => {
   const key = 'bus1560-trip-timer-v1';
+  const arrivalKey = key + '-last-arrival';
   const validTime = value => Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000 - 32400000;
   const completed = record => record && validTime(record.startedAt) &&
     validTime(record.arrivedAt) && record.arrivedAt >= record.startedAt;
@@ -84,23 +97,39 @@ const TripTimerRecords = (() => {
     return Array.from(unique.values()).sort((a, b) => b.arrivedAt - a.arrivedAt || b.startedAt - a.startedAt);
   }
 
-  function read(storage) {
-    const raw = storage.getItem(key);
+  function read(storage, raw = storage.getItem(key), receipt = storage.getItem(arrivalKey)) {
     if (!raw) return null;
     let trip;
     try { trip = JSON.parse(raw); } catch (_) { return null; }
     if (!trip || trip.version !== 1 || !validTime(trip.startedAt)) return null;
     if (trip.arrivedAt !== null && !completed(trip)) return null;
+    // A suspended tab can write its active snapshot after another tab finished.
+    // The separate receipt only belongs to the run that actually arrived.
+    let done;
+    try { done = JSON.parse(receipt); } catch (_) {}
+    if (completed(done) && done.startedAt === trip.startedAt && done.returnToken === trip.returnToken) {
+      if (trip.arrivedAt === null || (!trip.enteredArrival && done.arrivedAt < trip.arrivedAt)) {
+        if (completed(trip)) trip.history = history(trip).filter(row => row.startedAt !== trip.startedAt);
+        trip.arrivedAt = done.arrivedAt;
+        trip.arrivalPlace = done.arrivalPlace;
+        trip.enteredArrival = done.enteredArrival;
+      }
+      if (trip.arrivedAt === done.arrivedAt) trip.gateAnnouncementPending = done.gateAnnouncementPending;
+    }
     const saved = {version:1, startedAt:trip.startedAt, arrivedAt:trip.arrivedAt, history:history(trip)};
     if (trip.arrivedAt === null && trip.autoArrival === true) {
       saved.autoArrival = true;
       if (trip.scheduled === true) saved.scheduled = true;
-      else if (trip.leftArea === true) saved.leftArea = true;
+      else if (trip.leftArea === true) {
+        saved.leftArea = true;
+        if (validTime(trip.leftAt) && trip.leftAt >= trip.startedAt) saved.leftAt = trip.leftAt;
+      }
     }
     if (trip.reservedDeparture === true || saved.scheduled) saved.reservedDeparture = true;
     if (/^[a-f0-9-]{36}$/.test(trip.returnToken || '')) saved.returnToken = trip.returnToken;
     if (Number.isSafeInteger(trip.busNo) && trip.busNo > 0) saved.busNo = trip.busNo;
     if (trip.arrivedAt !== null && typeof trip.arrivalPlace === 'string') saved.arrivalPlace = trip.arrivalPlace;
+    if (trip.arrivedAt !== null && trip.enteredArrival === true) saved.enteredArrival = true;
     if (trip.arrivedAt !== null && trip.gateAnnouncementPending === true) saved.gateAnnouncementPending = true;
     return saved;
   }
@@ -111,13 +140,13 @@ const TripTimerRecords = (() => {
     return `${pad(Math.floor(seconds/3600))}:${pad(Math.floor(seconds/60)%60)}:${pad(seconds%60)}`;
   }
 
-  return {key, history, read, duration};
+  return {key, arrivalKey, history, read, duration};
 })();
 </script>
 <script id="rev189-trip-timer">
 (() => {
   'use strict';
-  const {key, duration, history} = TripTimerRecords;
+  const {key, arrivalKey, duration, history} = TripTimerRecords;
   const panel = document.getElementById('tripTimer');
   const depart = document.getElementById('tripDepart');
   const arrive = document.getElementById('tripArrive');
@@ -133,6 +162,11 @@ const TripTimerRecords = (() => {
   const countdown = document.getElementById('tripCountdown');
   const remaining = document.getElementById('tripRemaining');
   const arriveTime = document.getElementById('tripArriveTime');
+  const arrivalReadout = document.getElementById('tripArrivalReadout');
+  const editArrival = document.getElementById('tripEditArrival');
+  const arrivalForm = document.getElementById('tripArrivalForm');
+  const actualArrival = document.getElementById('tripActualArrival');
+  const arrivalError = document.getElementById('tripArrivalError');
   const soundCheck = document.getElementById('tripSoundCheck');
   const soundStatus = document.getElementById('tripSoundStatus');
   const backgroundAlert = document.getElementById('tripBackgroundAlert');
@@ -158,6 +192,7 @@ const TripTimerRecords = (() => {
   const pad = n => String(n).padStart(2, '0');
   let trip = null;
   let persistent = true;
+  let lastSnapshot, lastReceipt;
   const nativeApp = /TripTimetable1560\/1\b/.test(navigator.userAgent || '');
   let nativeStart = 0;
   let nativeStatus = '';
@@ -185,19 +220,20 @@ const TripTimerRecords = (() => {
     if (!trip || trip.startedAt !== start || !Number.isSafeInteger(arrival)
         || arrival < start || arrival > Date.now() || !['', intersection, mainGate].includes(place)) return;
     if (trip.arrivedAt !== null) {
-      if (!trip.arrivalPlace || trip.arrivedAt <= arrival) return;
+      if (trip.enteredArrival || trip.arrivedAt <= arrival) return;
       trip.history = history(trip).filter(item => item.startedAt !== start || item.arrivedAt !== trip.arrivedAt);
     }
     trip.arrivedAt = arrival;
     delete trip.autoArrival;
     delete trip.scheduled;
     delete trip.leftArea;
+    delete trip.leftAt;
     delete trip.gateAnnouncementPending;
     trip.arrivalPlace = place;
     trip.history = history(trip);
     nativeStart = 0;
     nativeStatus = '';
-    save();
+    save(true);
   }
 
   function restoreNative() {
@@ -213,7 +249,11 @@ const TripTimerRecords = (() => {
     const match = /^#tripArrival=(\d+),(\d+),([^,]*),([a-f0-9-]{36})$/.exec(hash);
     if (match) {
       try {
-        if (match[4] === trip?.returnToken) applyRecordedArrival(Number(match[1]), Number(match[2]), decodeURIComponent(match[3]));
+        // The ticket stays with this run if its departure time was corrected.
+        const start = Number(match[1]), at = Number(match[2]);
+        if (match[4] === trip?.returnToken && Number.isSafeInteger(start) && start > 0 && start <= at) {
+          applyRecordedArrival(trip.startedAt, at, decodeURIComponent(match[3]));
+        }
       }
       catch (_) {}
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
@@ -224,6 +264,8 @@ const TripTimerRecords = (() => {
   let gpsState = 'waiting';
   let lastFix = 0;
   let nextProbeAt = 0;
+  let hiddenAt = 0;
+  let editingStart = null;
   let wakeLock = null;
   let wakeRequested = false;
   let shownDeparture = null;
@@ -257,6 +299,15 @@ const TripTimerRecords = (() => {
     } catch (_) {
       return [];
     }
+  }
+
+  function belongsToTrip(event) {
+    if (event.kind === 'preview') return true;
+    if (!trip || (event.startedAt !== undefined && event.startedAt !== trip.startedAt)
+        || (event.returnToken && event.returnToken !== trip.returnToken)) return false;
+    if (event.kind === 'departure') return event.at === trip.startedAt;
+    if (event.kind === 'gate-voice') return trip.arrivalPlace === intersection && event.at > trip.arrivedAt;
+    return trip.arrivedAt === event.at;
   }
 
   function saveSounds(events) {
@@ -333,6 +384,15 @@ const TripTimerRecords = (() => {
   function flushChime() {
     if (!pendingChimes.length) return;
     const now = Date.now();
+    if (persistent) {
+      const previous = trip;
+      trip = read(true);
+      if (trip !== previous) render(now);
+    }
+    for (let i = pendingChimes.length - 1; i >= 0; i--) {
+      if (!belongsToTrip(pendingChimes[i])) pendingChimes.splice(i, 1);
+    }
+    if (!pendingChimes.length) { showSoundStatus(''); return; }
     while (pendingChimes.length && now - pendingChimes[0].at > chimeWindow) pendingChimes.shift();
     if (!pendingChimes.length) {
       showSoundStatus('운행음 미재생 · 🔊 확인');
@@ -350,7 +410,7 @@ const TripTimerRecords = (() => {
       const event = pendingChimes.shift();
       if (event.saved) {
         const outstanding = storedSounds(now);
-        const matches = item => item.at === event.at && item.kind === kind;
+        const matches = item => item.at === event.at && item.kind === kind && belongsToTrip(item);
         if (!outstanding.some(matches)) continue;
         saveSounds(outstanding.filter(item => !matches(item)));
       }
@@ -373,8 +433,9 @@ const TripTimerRecords = (() => {
   function queueChime(kind, at = Date.now()) {
     const requestedAt = Date.now();
     if (requestedAt - at > chimeWindow) return;
-    const saved = kind !== 'preview' && saveSounds([...storedSounds(requestedAt), {kind, at}]);
-    pendingChimes.push({kind, at, requestedAt, saved});
+    const event = {kind, at, startedAt:trip?.startedAt, returnToken:trip?.returnToken};
+    const saved = kind !== 'preview' && saveSounds([...storedSounds(requestedAt).filter(belongsToTrip), event]);
+    pendingChimes.push({...event, requestedAt, saved});
     resumeChimeAudio();
     flushChime();
   }
@@ -405,20 +466,39 @@ const TripTimerRecords = (() => {
     }
   }
 
-  function read() {
+  function read(onlyIfChanged = false) {
     try {
-      return TripTimerRecords.read(localStorage);
+      const raw = localStorage.getItem(key);
+      const receipt = localStorage.getItem(arrivalKey);
+      if (onlyIfChanged && raw === lastSnapshot && receipt === lastReceipt) return trip;
+      lastSnapshot = raw;
+      lastReceipt = receipt;
+      const saved = TripTimerRecords.read(localStorage, raw, receipt);
+      if (saved?.arrivedAt && JSON.parse(raw).arrivedAt !== saved.arrivedAt && localStorage.getItem(key) === raw) {
+        const repaired = JSON.stringify(saved);
+        try { localStorage.setItem(key, repaired); lastSnapshot = repaired; } catch (_) { persistent = false; }
+      }
+      return saved;
     } catch (_) {
       persistent = false;
       return trip;
     }
   }
 
-  function save() {
+  function save(completion = false) {
     if (trip?.autoArrival && !trip.returnToken && !nativeApp && /Android/i.test(navigator.userAgent || '')) {
       trip.returnToken = globalThis.crypto?.randomUUID?.();
     }
-    try { localStorage.setItem(key, JSON.stringify(trip)); }
+    if (completion) {
+      const {startedAt, arrivedAt, returnToken, arrivalPlace, enteredArrival, gateAnnouncementPending} = trip;
+      const receipt = JSON.stringify({startedAt, arrivedAt, returnToken, arrivalPlace, enteredArrival, gateAnnouncementPending});
+      try { localStorage.setItem(arrivalKey, receipt); lastReceipt = receipt; } catch (_) {}
+    }
+    try {
+      const raw = JSON.stringify(trip);
+      localStorage.setItem(key, raw);
+      lastSnapshot = raw;
+    }
     catch (_) { persistent = false; }
   }
 
@@ -524,6 +604,9 @@ const TripTimerRecords = (() => {
     depart.disabled = running;
     depart.textContent = scheduled ? '예약 취소' : trip && !running ? '새 출발' : '출발';
     arrive.disabled = !running;
+    editArrival.hidden = !running;
+    arrivalReadout.hidden = running;
+    if (editingStart !== null && (!running || editingStart !== trip.startedAt)) closeArrivalForm();
     departLabel.textContent = next ? next.busNo + '번 다음 출발' : trip?.reservedDeparture ? '예약 출발' : '출발 시각';
     showTime(departTime, next?.at ?? trip?.startedAt ?? null, now);
     showTime(arriveTime, trip?.arrivedAt ?? null, now);
@@ -589,26 +672,31 @@ const TripTimerRecords = (() => {
     if (gpsState === 'ready' || gpsState === 'weak') gpsState = 'waiting';
   }
 
-  function finish(at, place = '') {
+  function finish(at, place = '', enteredArrival = false) {
     const startedAt = trip?.startedAt;
+    const ticket = trip?.returnToken;
     if (persistent) trip = read();
-    if (!isRunning() || trip.startedAt !== startedAt || (place && !trip.leftArea)) return false;
-    if (nativeStart === startedAt) {
+    if (!isRunning() || trip.startedAt !== startedAt || trip.returnToken !== ticket || (place && !trip.leftArea)) return false;
+    if (nativeApp || window.location?.hash?.startsWith('#tripArrival=')) {
       restoreNative();
       if (!isRunning()) { update(); return false; }
+    }
+    if (nativeStart === startedAt) {
       nativeCommand('stop', startedAt);
       nativeStart = 0;
     }
     trip.arrivedAt = Math.max(startedAt, at);
     delete trip.autoArrival;
     delete trip.leftArea;
+    delete trip.leftAt;
     if (place) trip.arrivalPlace = place;
+    if (enteredArrival) trip.enteredArrival = true;
     if (place === intersection) trip.gateAnnouncementPending = true;
     trip.history = history(trip);
     message = '';
-    save();
+    save(true);
     update();
-    queueChime(place === mainGate ? 'gate' : 'arrival', trip.arrivedAt);
+    if (!enteredArrival) queueChime(place === mainGate ? 'gate' : 'arrival', trip.arrivedAt);
     return true;
   }
 
@@ -617,8 +705,43 @@ const TripTimerRecords = (() => {
     if (persistent) trip = read();
     if (!waitingForGate(now) || trip.startedAt !== startedAt || at <= trip.arrivedAt) return;
     delete trip.gateAnnouncementPending;
-    save();
+    save(true);
     queueChime('gate-voice', at);
+  }
+
+  function nearestStop(coords) {
+    const distances = destinations.map(stop => rev92DistanceMetres(coords, stop));
+    const metres = Math.min(...distances);
+    return {metres, place:destinations[distances.indexOf(metres)].name};
+  }
+
+  function insideArrival(metres, accuracy) {
+    return metres + Math.min(25, accuracy / 3) <= arrivalRadius;
+  }
+
+  // On return to the timetable, the device may still have a precise GPS fix
+  // from the screen-off interval. Only a fix after a confirmed departure counts.
+  function recoverGpsArrival(pausedAt) {
+    if (!isRunning() || !trip.leftArea || nativeStart === trip.startedAt || document.hidden
+        || !navigator.geolocation?.getCurrentPosition || gpsState === 'denied') return;
+    const since = Math.max(trip.leftAt || pausedAt, trip.startedAt);
+    const age = Date.now() - since;
+    if (!(trip.leftAt || pausedAt) || age <= 0) return;
+    const start = trip.startedAt, ticket = trip.returnToken;
+    navigator.geolocation.getCurrentPosition(({coords, timestamp}) => {
+      if (persistent) trip = read(true);
+      if (trip?.startedAt !== start || trip.returnToken !== ticket
+          || ![coords.latitude, coords.longitude, coords.accuracy, timestamp].every(Number.isFinite)
+          || coords.accuracy <= 0 || coords.accuracy > maxAccuracy || timestamp <= since || timestamp > Date.now()) return;
+      const nearest = nearestStop(coords);
+      if (!insideArrival(nearest.metres, coords.accuracy)) return;
+      const at = Math.floor(timestamp);
+      if (isRunning() && trip.leftArea) finish(at, nearest.place);
+      else if (trip.arrivedAt > at && !trip.enteredArrival) {
+        applyRecordedArrival(start, at, nearest.place);
+        update();
+      }
+    }, () => {}, {...watchOptions, maximumAge:Math.min(age, 2147483647)});
   }
 
   function onPosition(position) {
@@ -639,26 +762,20 @@ const TripTimerRecords = (() => {
     advance(now);
     const trackingTrip = isRunning() && trip.autoArrival && timestamp >= trip.startedAt;
     if (trackingTrip || waitingForGate(now)) {
-      const distances = destinations.map(destination => rev92DistanceMetres(coords, destination));
-      if (trackingTrip && !trip.leftArea) {
-        if (distances.every(distance => distance - coords.accuracy >= departureRadius)) {
-          const startedAt = trip.startedAt;
-          if (persistent) trip = read();
-          if (isRunning() && trip.autoArrival && trip.startedAt === startedAt && !trip.leftArea) {
-            trip.leftArea = true;
-            save();
-          }
+      const nearest = nearestStop(coords);
+      if (trackingTrip && (!trip.leftArea || !trip.leftAt)
+          && nearest.metres - coords.accuracy >= departureRadius) {
+        const startedAt = trip.startedAt;
+        if (persistent) trip = read();
+        if (isRunning() && trip.autoArrival && trip.startedAt === startedAt && !trip.leftAt) {
+          trip.leftArea = true;
+          trip.leftAt = Math.floor(Math.min(timestamp, now));
+          save();
         }
-      } else {
-        // The gate and intersection have overlapping arrival areas.
-        const closest = Math.min(...distances);
-        const accuracyMargin = Math.min(25, coords.accuracy / 3);
-        if (closest + accuracyMargin <= arrivalRadius) {
-          const place = destinations[distances.indexOf(closest)].name;
-          const at = Math.min(timestamp, now);
-          if (trackingTrip) finish(at, place);
-          else if (place === mainGate) announceGate(now, at);
-        }
+      } else if ((!trackingTrip || trip.leftArea) && insideArrival(nearest.metres, coords.accuracy)) {
+        const at = Math.floor(Math.min(timestamp, now));
+        if (trackingTrip && (!trip.leftAt || at > trip.leftAt)) finish(at, nearest.place);
+        else if (!trackingTrip && nearest.place === mainGate) announceGate(now, at);
       }
     }
     update();
@@ -746,8 +863,12 @@ const TripTimerRecords = (() => {
     }).catch(() => {});
   }
 
-  function update() {
+  function update(checkBackground = false) {
     const now = Date.now();
+    if (persistent) trip = read(true);
+    if (checkBackground && ((nativeApp && trip?.autoArrival) || window.location?.hash?.startsWith('#tripArrival='))) {
+      restoreNative();
+    }
     advance(now);
     syncWatch(now);
     syncScreen(now);
@@ -765,7 +886,11 @@ const TripTimerRecords = (() => {
     const selected = date.getTime();
     if (isRunning() && selected <= now && timetableDay(date) === tripDay) {
       // A trip left running from a previous day needs to leave the origin again.
-      if (stamp(trip.startedAt) !== stamp(selected)) delete trip.leftArea;
+      if (stamp(trip.startedAt) !== stamp(selected)) {
+        delete trip.leftArea;
+        delete trip.leftAt;
+        delete trip.returnToken;
+      }
       trip.startedAt = selected;
     } else {
       const startedAt = nextDeparture(date, tripDay, now);
@@ -808,6 +933,38 @@ const TripTimerRecords = (() => {
   });
   arrive.addEventListener('click', () => {
     if (finish(Date.now())) enableChimeAudio();
+  });
+  function closeArrivalForm() {
+    editingStart = null;
+    arrivalForm.hidden = true;
+    editArrival.setAttribute('aria-expanded', 'false');
+  }
+  editArrival.addEventListener('click', () => {
+    if (persistent) trip = read();
+    if (!isRunning() || editingStart !== null) { closeArrivalForm(); return; }
+    editingStart = trip.startedAt;
+    actualArrival.value = '';
+    const localInputTime = at => koreanDate(at).toISOString().slice(0, 19);
+    actualArrival.min = localInputTime(trip.startedAt);
+    arrivalError.hidden = true;
+    arrivalForm.hidden = false;
+    editArrival.setAttribute('aria-expanded', 'true');
+    actualArrival.focus?.();
+  });
+  document.getElementById('tripCancelEdit').addEventListener('click', () => {
+    closeArrivalForm();
+    editArrival.focus?.();
+  });
+  arrivalForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (persistent) trip = read();
+    if (!isRunning() || editingStart !== trip.startedAt) { update(); return; }
+    const at = Date.parse(actualArrival.value + '+09:00');
+    if (!Number.isSafeInteger(at) || at < trip.startedAt || at > Date.now()) {
+      arrivalError.hidden = false;
+      return;
+    }
+    finish(at, '', true);
   });
   soundCheck.addEventListener('click', () => {
     flushChime();
@@ -852,7 +1009,7 @@ const TripTimerRecords = (() => {
     }
     restoreNative();
     const now = Date.now();
-    for (const event of storedSounds(now)) {
+    for (const event of storedSounds(now).filter(belongsToTrip)) {
       if (!pendingChimes.some(item => item.kind === event.kind && item.at === event.at)) {
         pendingChimes.push({...event, saved:true, requestedAt:now});
       }
@@ -860,7 +1017,16 @@ const TripTimerRecords = (() => {
     message = '';
     update();
   }
-  window.addEventListener('pageshow', restore);
+  function resumeTrip() {
+    if (document.hidden) return;
+    const pausedAt = hiddenAt;
+    hiddenAt = 0;
+    nextProbeAt = 0;
+    restore();
+    if (pausedAt) recoverGpsArrival(pausedAt);
+    resumeChimeAudio();
+  }
+  window.addEventListener('pageshow', resumeTrip);
   window.addEventListener('hashchange', restore);
   window.addEventListener('trip-native-change', restore);
   window.addEventListener('trip-location-granted', () => {
@@ -868,33 +1034,30 @@ const TripTimerRecords = (() => {
     if (trip?.autoArrival) { armNative(); update(); }
   });
   window.addEventListener('pagehide', () => {
+    if (!hiddenAt) hiddenAt = Date.now();
     stopWatch();
     wakeRequested = false;
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   });
   window.addEventListener('storage', event => {
-    if (event.key === key || event.key === soundKey || event.key === null) restore();
+    if (event.key === key || event.key === arrivalKey || event.key === soundKey || event.key === null) restore();
   });
-  window.addEventListener('focus', resumeChimeAudio);
-  document.addEventListener('resume', () => {
-    resumeChimeAudio();
-    restore();
-  });
+  window.addEventListener('focus', resumeTrip);
+  document.addEventListener('resume', resumeTrip);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) update();
-    else {
-      nextProbeAt = 0;
-      resumeChimeAudio();
-      restore();
-    }
+    if (document.hidden) {
+      if (!hiddenAt) hiddenAt = Date.now();
+      update();
+    } else resumeTrip();
   });
   setInterval(() => {
-    if (!document.hidden) update();
+    if (!document.hidden) update(true);
     else if (chimeAudio?.state === 'running') {
       advance(Date.now());
       flushChime();
     }
   }, 1000);
   restore();
+  recoverGpsArrival(0);
 })();
 </script>

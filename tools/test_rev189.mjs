@@ -594,3 +594,95 @@ back.location.hash = '#tripArrival=' + slot + ',' + (slot+10000) + ',,' + ticket
 chrome.windowEvents.hashchange();
 assert.equal(chrome.node('tripStatus').textContent, '운행 중');
 console.log('Background arrival: pause, original GPS time, late browser return, reload and duplicate/previous trip checks passed');
+
+// The visible timetable in the field recording kept ticking after another tracker finished.
+const fieldStart = Date.parse('2026-12-02T11:50:00+09:00');
+const fieldArrival = fieldStart + 3 * 3600000 + 42000;
+const fieldNow = fieldStart + (4 * 3600 + 23 * 60 + 27) * 1000;
+const fieldData = {};
+const writer = boot(fieldData, fieldStart);
+writer.click('tripDepart');
+const activeSnapshot = fieldData[key];
+const onScreen = boot(fieldData, fieldStart);
+writer.at(fieldArrival); writer.click('tripArrive');
+// Neither a storage event nor a focus change reaches the original visible tab.
+onScreen.at(fieldNow);
+assert.equal(onScreen.node('tripStatus').textContent, '운행 완료');
+assert.equal(onScreen.elapsed(), '03:00:42');
+onScreen.at(fieldNow + 10000);
+assert.equal(onScreen.elapsed(), '03:00:42');
+fieldData[key] = activeSnapshot; // A suspended tab from before the arrival writes last.
+onScreen.windowEvents.focus();
+assert.equal(JSON.parse(fieldData[key]).arrivedAt, fieldArrival);
+const reloaded = boot(fieldData, fieldNow + 60000);
+assert.equal(reloaded.node('tripArriveTime').textContent, '14:50:42');
+assert.deepEqual(JSON.parse(fieldData[key]).history, [{startedAt:fieldStart, arrivedAt:fieldArrival}]);
+fieldData[key] = JSON.stringify({...JSON.parse(activeSnapshot), returnToken:webcrypto.randomUUID()});
+const anotherRun = boot(fieldData, fieldNow);
+assert.equal(anotherRun.node('tripStatus').textContent, '운행 중', 'A receipt is private to the original trip');
+
+const pollingData = {};
+Object.assign(nativeState, {active:0, start:0, arrival:0});
+const pollingNative = boot(pollingData, fieldStart, false, [], undefined, [], '', mobile);
+pollingNative.click('tripDepart');
+Object.assign(nativeState, {active:0, start:fieldStart, arrival:fieldArrival, place:'경희대 사거리'});
+pollingNative.at(fieldNow); // The native change notification was missed.
+pollingNative.at(fieldNow + 10000);
+assert.equal(pollingNative.elapsed(), '03:00:42');
+assert.equal(pollingNative.node('tripStatus').textContent, '운행 완료');
+
+const linking = boot({}, slot + 600000, false, [], undefined, [], '', back);
+linking.click('tripDepart');
+const linkTicket = /token=([^&]+)/.exec(linking.node('tripBackgroundAlert').attrs.href)[1];
+linking.reserve('9:20'); // Correct the start after linking the Android helper.
+linking.at(slot + 950000);
+back.location.hash = '#tripArrival=' + (slot + 600000) + ',' + (slot + 900000) + ',,' + linkTicket;
+linking.at(slot + 960000); // A hashchange event was missed too.
+assert.equal(linking.elapsed(), '00:15:00');
+assert.equal(linking.node('tripStatus').textContent, '운행 완료');
+
+const sleepingData = {};
+const sleeping = boot(sleepingData, fieldStart);
+sleeping.click('tripDepart');
+sleeping.fix(37.254, 127.081);
+sleeping.at(fieldStart + 10000);
+sleeping.doc.hidden = true; sleeping.documentEvents.visibilitychange();
+sleeping.at(fieldNow);
+sleeping.doc.hidden = false; sleeping.documentEvents.visibilitychange();
+const cached = sleeping.probes.at(-1);
+const nearGate = {latitude:37.247333, longitude:127.078440, accuracy:10};
+cached.success({coords:nearGate, timestamp:fieldStart - 1000});
+cached.success({coords:{...nearGate, accuracy:150}, timestamp:fieldArrival});
+assert.equal(sleeping.node('tripStatus').textContent, '운행 중', 'A stale origin or imprecise cached fix is not an arrival');
+sleeping.fix(nearGate.latitude, nearGate.longitude); // A later live callback wins the delivery race.
+cached.success({coords:nearGate, timestamp:fieldArrival + 0.25});
+assert.equal(sleeping.elapsed(), '03:00:42', 'Use the earlier genuine first return even if the clock already rendered a later fix');
+assert.deepEqual(JSON.parse(sleepingData[key]).history, [{startedAt:fieldStart, arrivedAt:fieldArrival}]);
+sleeping.click('tripDepart');
+cached.success({coords:nearGate, timestamp:fieldArrival});
+assert.equal(sleeping.node('tripStatus').textContent, '운행 중', 'Ignore a delayed callback after a new departure');
+
+const manualData215 = {};
+const manualLink = {location:{hash:'', pathname:'/', search:''}, history:{replaceState() { manualLink.location.hash = ''; }}};
+const manualRecord = boot(manualData215, fieldStart, false, [], undefined, [], '', manualLink);
+manualRecord.click('tripDepart'); manualRecord.at(fieldNow);
+manualRecord.click('tripEditArrival');
+const submitRecord = () => manualRecord.node('tripArrivalForm').events.submit({preventDefault() {}});
+manualRecord.node('tripActualArrival').value = '2026-12-02T19:00'; submitRecord();
+assert.equal(manualRecord.node('tripArrivalError').hidden, false);
+assert.equal(manualRecord.node('tripStatus').textContent, '운행 중');
+manualRecord.node('tripActualArrival').value = '2026-12-02T14:50:42'; submitRecord();
+manualRecord.at(fieldNow + 10000);
+assert.equal(manualRecord.elapsed(), '03:00:42');
+assert.equal(manualRecord.node('tripArrivalForm').hidden, true);
+const manualTicket = JSON.parse(manualData215[key]).returnToken;
+manualLink.location.hash = '#tripArrival=' + fieldStart + ',' + (fieldArrival-60000) + ',,' + manualTicket;
+manualRecord.windowEvents.hashchange();
+assert.equal(manualRecord.elapsed(), '03:00:42', 'An explicit correction keeps the time the driver entered');
+
+const queuedElsewhere = {[key]:JSON.stringify({version:1, startedAt:fieldStart, arrivedAt:null, autoArrival:true}),
+  [key + '-sound']:JSON.stringify([{kind:'gate', at:fieldStart+500, startedAt:fieldStart-600000}])};
+const straySound = boot(queuedElsewhere, fieldStart+1000, false, [], TestAudioContext);
+assert.ok(!straySound.node('tripSoundStatus').textContent, 'Discard an earlier trip sound before playback');
+assert.equal(straySound.node('tripStatus').textContent, '운행 중');
+console.log('Rev215: missed arrival signals, stale tab writes, corrected departure, screen-off GPS time and manual recovery passed');

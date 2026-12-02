@@ -105,7 +105,7 @@
 
       window.addEventListener('pageshow', render);
       window.addEventListener('storage', event => {
-        if (event.key === TripTimerRecords.key || event.key === null) render();
+        if (event.key === TripTimerRecords.key || event.key === TripTimerRecords.arrivalKey || event.key === null) render();
       });
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
