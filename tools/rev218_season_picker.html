@@ -1,0 +1,109 @@
+<style id="rev218-season-style">
+.plate-top{grid-template-columns:max-content minmax(0,1fr)!important}
+.route-no{display:flex;align-items:center;gap:5px}
+.route-no .season-control{display:inline-flex;margin-left:0}
+#season-button{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  min-width:58px;min-height:44px;padding:6px 7px;border:1.5px solid #ffd46b;
+  border-radius:10px;background:#243e5b;color:#ffd46b;-webkit-text-fill-color:#ffd46b;
+  font:750 16px/1.2 system-ui,sans-serif;letter-spacing:0;text-shadow:none;
+  cursor:pointer;touch-action:manipulation;
+}
+#season-button:active,#season-button[aria-expanded="true"]{background:#3a5068}
+#season-button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#season-dialog{
+  box-sizing:border-box;position:fixed;inset:0;margin:auto;
+  width:calc(100% - 32px);max-width:360px;max-height:calc(100% - 32px);
+  padding:20px;border:1px solid #52718f;border-radius:20px;
+  background:#122b49;color:#f5f9ff;box-shadow:0 16px 50px #06172e66;
+  font-family:system-ui,sans-serif;overflow:auto;overscroll-behavior:contain;
+}
+#season-dialog:not([open]){display:none}
+#season-dialog::backdrop{background:rgb(5 18 35 / 60%)}
+#season-dialog h2{margin:0 0 8px;font-size:22px;line-height:1.3}
+#season-dialog p{margin:0 0 16px;color:#d0dfed;font-size:14px;line-height:1.6;word-break:keep-all}
+#season-dialog .season-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#season-dialog button{
+  box-sizing:border-box;min-height:64px;padding:12px 8px;border:2px solid #54718f;
+  border-radius:12px;background:#203f63;color:#fff;font:750 20px/1.3 system-ui,sans-serif;
+  cursor:pointer;touch-action:manipulation;
+}
+#season-dialog button[aria-pressed="true"]{background:#ffdc58;border-color:#ffdc58;color:#132c47}
+#season-dialog .season-check{visibility:hidden;margin-left:5px}
+#season-dialog button[aria-pressed="true"] .season-check{visibility:visible}
+#season-dialog button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#season-dialog #season-close{width:100%;min-height:44px;margin-top:16px;font-size:16px;background:#2d4966}
+</style>
+<dialog id="season-dialog" aria-labelledby="season-dialog-title" aria-describedby="season-dialog-description">
+  <h2 id="season-dialog-title">계절 표시 선택</h2>
+  <p id="season-dialog-description">1560 옆에 표시할 계절을 골라 주세요.<br>운행 시간표는 그대로 유지됩니다.</p>
+  <div class="season-options" role="group" aria-label="표시할 계절">
+    <button type="button" data-season="spring" aria-pressed="false">봄<span class="season-check" aria-hidden="true">✓</span></button>
+    <button type="button" data-season="summer" aria-pressed="false">여름<span class="season-check" aria-hidden="true">✓</span></button>
+    <button type="button" data-season="autumn" aria-pressed="false">가을<span class="season-check" aria-hidden="true">✓</span></button>
+    <button type="button" data-season="winter" aria-pressed="false">겨울<span class="season-check" aria-hidden="true">✓</span></button>
+  </div>
+  <button type="button" id="season-close">닫기</button>
+</dialog>
+<script id="rev218-season-picker">
+(() => {
+  'use strict';
+  const key = '1560-season-label-v1';
+  const names = {spring:'봄', summer:'여름', autumn:'가을', winter:'겨울'};
+  const valid = value => Object.prototype.hasOwnProperty.call(names, value);
+  const trigger = document.getElementById('season-button');
+  const label = document.getElementById('season-label');
+  const dialog = document.getElementById('season-dialog');
+  const choices = Array.from(dialog.querySelectorAll('[data-season]'));
+  function readSaved() {
+    try { const value = localStorage.getItem(key); return valid(value) ? value : null; }
+    catch (_) { return null; }
+  }
+  let selected = readSaved();
+  function updateLabel() {
+    const active = selected || (rev91Season === 'autumn' ? 'autumn' : 'summer');
+    label.textContent = names[active];
+    trigger.setAttribute('aria-label', '계절 표시 선택, 현재 ' + names[active]);
+    choices.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.season === active)));
+    if (selected) {
+      const revision = (document.title.match(/Rev\.\d+/) || ['Rev.218'])[0];
+      document.title = '1560 시간표 · ' + names[active] + ' · ' + revision;
+    }
+  }
+  // Existing date/visibility refreshes may update the original season text.
+  // Reapply only the saved label; timetable data and trip state stay independent.
+  const originalApply = rev91ApplySeasonText;
+  rev91ApplySeasonText = function() { originalApply(); updateLabel(); };
+  rev91ApplySeasonText();
+  trigger.addEventListener('click', () => {
+    if (dialog.open) return;
+    updateLabel();
+    dialog.showModal();
+    trigger.setAttribute('aria-expanded', 'true');
+    choices.find(button => button.getAttribute('aria-pressed') === 'true').focus({preventScroll:true});
+  });
+  choices.forEach(button => button.addEventListener('click', () => {
+    const value = button.dataset.season;
+    if (!valid(value)) return;
+    selected = value;
+    try { localStorage.setItem(key, value); } catch (_) { /* Keep the choice for this visit. */ }
+    updateLabel();
+    dialog.close();
+  }));
+  document.getElementById('season-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => {
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.focus({preventScroll:true});
+  });
+  window.addEventListener('storage', event => {
+    if (event.key !== key && event.key !== null) return;
+    selected = readSaved();
+    rev91ApplySeasonText();
+  });
+})();
+</script>
