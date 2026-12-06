@@ -23,12 +23,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Prepare Rev218 site
+      - name: Prepare Rev219 site
         shell: bash
         run: |
           mkdir -p _site
           rsync -a --exclude 'downloads/1560*route-video*.apk' --exclude 'android-trip/build' --exclude '.git' --exclude '_site' ./ _site/
-          python3 tools/build_rev218.py _site
+          python3 tools/build_rev219.py _site
       - name: Refresh GBIS routes and vehicle positions
         run: python3 tools/fetch_route_video.py _site/route-video-data
       - name: Refresh public KMA observations
@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           for timetable_tz in Asia/Seoul UTC America/Los_Angeles; do
-            TZ="$timetable_tz" node tools/test_rev141.mjs _site 218
+            TZ="$timetable_tz" node tools/test_rev141.mjs _site 219
           done
           node tools/test_rev156.mjs _site
           node tools/test_rev160.mjs _site
@@ -59,7 +59,7 @@ jobs:
           node tools/test_rev186.mjs _site
           node tools/test_rev188.mjs _site
           node tools/test_rev189.mjs _site
-          node tools/test_rev216.mjs _site 218
+          node tools/test_rev216.mjs _site 219
           node tools/test_rev207.mjs _site
           python3 tools/test_kma_weather.py
       - name: Configure Pages

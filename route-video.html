@@ -1,27 +1,14 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#142e49"><title>1560 노선 녹화</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#edf2f6;color:#142e49;font:16px/1.5 system-ui,sans-serif}
-main{width:min(100%,510px);margin:auto;padding:12px 14px 24px}header,nav,.actions{display:flex;align-items:center;gap:8px}
-header{justify-content:space-between;margin-bottom:10px}h1{margin:0;font-size:22px}a{color:#174d77}nav{margin-bottom:10px}
-nav a,button,.save{font:700 16px system-ui;border-radius:10px;min-height:46px;display:grid;place-items:center;text-decoration:none}
-nav a{flex:1;background:#fff;border:1px solid #a6b6c7}nav a[aria-current=true]{background:#183c62;color:#fff}
-canvas{width:auto;max-width:100%;height:auto;max-height:70vh;max-height:70svh;display:block;margin:auto;border-radius:8px;background:#fff}
-.actions{justify-content:center;flex-wrap:wrap;margin:12px 0 6px}button,.save{flex:1;padding:9px 13px;border:0;color:white;background:#ab293b;cursor:pointer}
-button:disabled{opacity:.55}button#stop{background:#713049}.save{background:#096645}[hidden]{display:none!important}
-p{margin:8px 0;text-align:center}footer{text-align:center}.live{font-size:14px}
-</style>
-<link rel="modulepreload" href="./route-video-mp4.mjs">
-<script src="./route-video.js?v=211-seat-blue" defer></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1560 노선 녹화</title>
+<script src="./route-video.js?v=219" defer></script>
 </head>
 <body><main>
-<header><h1>1560 노선 녹화</h1><a href="./?v=211">시간표로</a></header>
-<nav aria-label="녹화할 노선"><a href="#record-A" id="record-A">1560A</a><a href="#record-B" id="record-B">1560B</a></nav>
-<canvas id="film" width="720" height="1140" aria-label="녹화할 날짜·시간과 노선 미리보기"></canvas>
-<div class="actions"><button id="start" type="button" disabled>● 녹화 시작</button><button id="stop" type="button" hidden>녹화 끝내기</button><a class="save" id="save" hidden>영상 저장</a></div>
-<p id="status" role="status">노선을 불러오는 중입니다.</p>
-<footer><a class="live" id="official" target="_blank" rel="noopener noreferrer">경기버스 실시간 위치 보기</a></footer>
+<h1>1560 노선 녹화</h1>
+<p>승인된 계정으로 열어 주세요.</p>
+<p><a href="https://bus1560-route-recorder.gusibzo.chatgpt.site/record/A?start=1">1560A 노선 녹화</a></p>
+<p><a href="https://bus1560-route-recorder.gusibzo.chatgpt.site/record/B?start=1">1560B 노선 녹화</a></p>
+<p><a href="./">시간표로</a></p>
 </main></body></html>

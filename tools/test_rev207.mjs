@@ -7,11 +7,17 @@ const read = path => readFileSync(`${root}/${path}`, "utf8");
 const timetable = read("index.html");
 const guide = read("route-video.html");
 assert.doesNotMatch(guide, /intent:\/\/|href="[^"]*\.apk/);
+assert.doesNotMatch(guide + read("route-video.js"), /captureStream|MediaRecorder|<canvas/);
+const worker = read("sw.js");
+const core = JSON.parse(/^const CORE=(\[[^\n]+\]);/m.exec(worker)[1]);
+assert.ok(!core.some(asset => asset.startsWith("./route-video") || asset.includes("/mediabunny-")));
+assert.ok(worker.includes('event.respondWith(fetch(request, {cache: "no-store"}))'));
 const scrollScript = read("android-route-video/assets/route-scroll.js");
 
 for (const route of ["A", "B"]) {
-  assert.match(timetable, new RegExp(`href="\\./route-video\\.html\\?start=1#record-${route}" data-route-video="${route}">● 1560${route} 노선 녹화`));
-  assert.ok(guide.includes('href="#record-' + route + '"'));
+  const href = "https://bus1560-route-recorder.gusibzo.chatgpt.site/record/" + route + "?start=1";
+  assert.ok(timetable.includes(`href="${href}" data-route-video="${route}" title="승인 사용자 전용">🔒 1560${route} 노선 녹화`));
+  assert.ok(guide.includes(`href="${href}"`));
   const dataset = JSON.parse(read("route-video-data/" + route + ".json"));
   assert.equal(dataset.route, route);
   assert.ok(dataset.stops.length > 2);
