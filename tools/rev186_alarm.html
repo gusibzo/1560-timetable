@@ -471,8 +471,7 @@ var AlarmCore = (function () {
     return { id: uid(), h: h, m: m, label: label || '', days: [], date: date || null, enabled: !!enabled, sound: 'bell', volume: 200, ramp: true, vibrate: true, snooze: true, snoozeMin: 5, snoozeCount: 3, snoozeLeft: 3, snoozeUntil: null };
   }
   function seed() {
-    /* 처음 열었을 때: 사용자 휴대폰 알람 목록과 같은 구성 */
-    return [mk(15, 35, '', true, '2026-11-01'), mk(19, 0, '', true, '2026-11-01'), mk(3, 55, '집 출'), mk(4, 45, '평일 8번'), mk(4, 55, '집출'), mk(5, 0, '집출발. 평일7번.8번'), mk(6, 15, '평.10번.2회.9번출'), mk(7, 10, '')];
+    return [];
   }
   var state;
   function load() {
