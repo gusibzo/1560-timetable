@@ -45,7 +45,7 @@
   }
 
   const focusButton = document.getElementById('schedule-focus');
-  let expanded = false, originalRow;
+  let expanded = false, originalIndex = -1, originalDay;
 
   function showDuty(row, edge) {
     if (expanded && row && edge != null) {
@@ -67,19 +67,27 @@
       scrolling = false;
       pinned = null;
       const before = header.getBoundingClientRect().bottom;
-      const first = Array.from(rows.children).find(row => row.getBoundingClientRect().bottom > before + 1);
-      const rect = originalRow?.isConnected && originalRow.getBoundingClientRect();
+      const list = Array.from(rows.children);
+      const first = list.findIndex(row => row.getBoundingClientRect().bottom > before + 1);
+      const day = document.body?.dataset.day;
+      const previous = day === originalDay ? list[originalIndex] : null;
+      const rect = previous?.getBoundingClientRect();
       const visible = rect && rect.bottom > before && rect.top < window.innerHeight;
       expanded = header.classList.toggle('schedule-focus');
       focusButton.setAttribute('aria-pressed', String(expanded));
       focusButton.querySelector('span').textContent = expanded ? '원래 화면' : '시간표 크게';
       if (expanded) {
-        originalRow = first;
-        showDuty(first || rows.firstElementChild, rule());
-      } else {
-        align(visible ? originalRow : first, rule());
-        originalRow = null;
+        originalIndex = first;
+        originalDay = day;
       }
+      // The minute refresh replaces all tr nodes. Resolve the index against the current table.
+      const index = !expanded && visible ? originalIndex : Math.max(0, first);
+      const current = generation;
+      const position = () => {
+        if (current === generation) showDuty(rows.children[index], rule());
+      };
+      position();
+      requestAnimationFrame(position);
     });
   }
 
