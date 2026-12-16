@@ -44,6 +44,45 @@
     }
   }
 
+  const focusButton = document.getElementById('schedule-focus');
+  let expanded = false, originalRow;
+
+  function showDuty(row, edge) {
+    if (expanded && row && edge != null) {
+      // Include earlier buses when the current duty is close to the end.
+      const bottom = rows.lastElementChild.getBoundingClientRect().bottom;
+      const available = window.innerHeight - edge;
+      while (row.previousElementSibling &&
+             bottom - row.previousElementSibling.getBoundingClientRect().top <= available) {
+        row = row.previousElementSibling;
+      }
+    }
+    align(row, edge);
+  }
+
+  if (focusButton && rows) {
+    focusButton.addEventListener('click', () => {
+      cancel();
+      clearTimeout(timer);
+      scrolling = false;
+      pinned = null;
+      const before = header.getBoundingClientRect().bottom;
+      const first = Array.from(rows.children).find(row => row.getBoundingClientRect().bottom > before + 1);
+      const rect = originalRow?.isConnected && originalRow.getBoundingClientRect();
+      const visible = rect && rect.bottom > before && rect.top < window.innerHeight;
+      expanded = header.classList.toggle('schedule-focus');
+      focusButton.setAttribute('aria-pressed', String(expanded));
+      focusButton.querySelector('span').textContent = expanded ? '원래 화면' : '시간표 크게';
+      if (expanded) {
+        originalRow = first;
+        showDuty(first || rows.firstElementChild, rule());
+      } else {
+        align(visible ? originalRow : first, rule());
+        originalRow = null;
+      }
+    });
+  }
+
   function onOpen() {
     if (document.hidden) return;
     const current = ++generation;
@@ -51,7 +90,7 @@
       if (current !== generation || document.hidden) return;
       if (typeof rev23SyncCounter === 'function') rev23SyncCounter();
       const marker = document.querySelector('.grid tbody td.next > .time, .grid tbody .next-ext');
-      align(marker?.closest('tr'), rule());
+      showDuty(marker?.closest('tr'), rule());
     }));
   }
   window.addEventListener('pageshow', onOpen);
@@ -108,7 +147,7 @@
     const current = generation;
     requestAnimationFrame(() => {
       if (current === generation && button.isConnected && button.getAttribute('aria-pressed') === 'true') {
-        align(button.closest('tr'), rule());
+        showDuty(button.closest('tr'), rule());
       }
     });
   }, true);

@@ -15,11 +15,21 @@ function fixture({rowTop=900, pageHeight=1800, inset=0, extension=false}={}) {
     addEventListener(name, fn) { (events[name] ||= []).push(fn); },
     scrollTo(value) { scrolls.push(value); this.scrollY = value.top; }
   };
-  const header = {height:300, getBoundingClientRect(){return {height:this.height};}};
+  const header = {height:300, getBoundingClientRect(){return {height:this.height,bottom:this.height};}};
+  const focus = {
+    addEventListener(name, fn){this.click=fn;},
+    setAttribute(name, value){this[name]=value;},
+    querySelector(){return this;}
+  };
+  header.classList = {toggle(){
+    header.height = header.height === 300 ? 60 : 300;
+    return header.height === 60;
+  }};
   const makeRow = (top,height)=>({isConnected:true,
-    getBoundingClientRect:()=>({top:top-window.scrollY,height})});
+    getBoundingClientRect:()=>({top:top-window.scrollY,bottom:top-window.scrollY+height,height})});
   const row = makeRow(rowTop,80);
   const children = [row,makeRow(rowTop+80,108),makeRow(rowTop+188,72)];
+  children.forEach((r,i)=>{r.previousElementSibling=children[i-1];});
   const rows = {children, firstElementChild:row, lastElementChild:children[2],
     addEventListener:window.addEventListener};
   const marker = {closest:()=>row};
@@ -27,7 +37,7 @@ function fixture({rowTop=900, pageHeight=1800, inset=0, extension=false}={}) {
   const document = {
     hidden:false, readyState:'loading', scrollingElement:scroller,
     addEventListener:window.addEventListener,
-    getElementById:()=>spacer,
+    getElementById:id=>id==="schedule-focus"?focus:spacer,
     createElement:()=>({style:{},setAttribute(){}}),
     querySelector(selector) {
       if(selector.includes('td.next')) return this.hasMarker ? marker : null;
@@ -47,7 +57,7 @@ function fixture({rowTop=900, pageHeight=1800, inset=0, extension=false}={}) {
     ResizeObserver:class {constructor(fn){resize=fn;}observe(){}},
     rev23SyncCounter:()=>{syncs++;},
   });
-  return {window,document,history,scrolls,header,children,resize,
+  return {window,document,history,scrolls,header,children,resize,focus,
     emit(name,event={}){for(const fn of events[name]||[]) fn(event);},
     slide(y){window.scrollY=y;this.emit('scroll');},
     idle(){timer?.();},
@@ -115,3 +125,14 @@ button.getAttribute=()=> 'false';
 select.slide(628);select.emit('click',{target:{closest:()=>button}});select.flush();
 assert.equal(select.window.scrollY,628,'Clearing a duty must not jump back to it');
 console.log('Rev156 opening, sticky offset, row selection, scroll, touch, resize and last row passed');
+
+assert.equal(html.match(/id="schedule-focus"/g)?.length,1);
+const large=fixture();
+large.slide(680);
+large.focus.click();
+assert.equal(large.focus.textContent,'원래 화면');
+assert.equal(large.focus['aria-pressed'],'true');
+assert.equal(large.window.scrollY,840,'Include the preceding duty in the extra space');
+large.focus.click();
+assert.equal(large.focus.textContent,'시간표 크게');
+assert.equal(large.window.scrollY,680,'Restore the previously visible duty');

@@ -1,0 +1,38 @@
+<style id="schedule-focus-style">
+#schedule-focus{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:44px;max-width:100%;padding:6px 12px;border:0;border-radius:11px;
+  background:#ffdf63;color:#122b49;-webkit-text-fill-color:#122b49;
+  font:800 16px/1.2 system-ui,sans-serif;letter-spacing:-.4px;word-break:keep-all;
+  cursor:pointer;touch-action:manipulation;vertical-align:middle;
+}
+#schedule-focus:focus-visible{outline:3px solid white;outline-offset:2px}
+#schedule-focus:active{background:#ffc742}
+#schedule-focus svg{flex:none}
+#schedule-focus[aria-pressed="true"] .expand-icon,
+#schedule-focus[aria-pressed="false"] .restore-icon{display:none}
+.sticky-head.schedule-focus .top-quick-links,
+.sticky-head.schedule-focus .clock,
+.sticky-head.schedule-focus .info-bar,
+.sticky-head.schedule-focus #tripTimer,
+.sticky-head.schedule-focus #khu-watch,
+.sticky-head.schedule-focus #hdr-date,
+.sticky-head.schedule-focus .season-control{display:none!important}
+.sticky-head.schedule-focus{position:sticky!important;padding-bottom:3px!important}
+.sticky-head.schedule-focus .plate{padding:5px 9px!important;border-radius:13px!important}
+.sticky-head.schedule-focus .plate-top{grid-template-rows:auto!important;gap:0 6px!important}
+.sticky-head.schedule-focus .route-no{font-size:1.6rem!important}
+.sticky-head.schedule-focus .route-meta{grid-row:1!important}
+@media(max-width:360px){
+  #schedule-focus{font-size:15px;padding:5px 7px;gap:4px}
+  #schedule-focus svg{width:16px}
+}
+</style>
+<!-- control -->
+<button type="button" id="schedule-focus" aria-pressed="false" aria-controls="rows">
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path class="expand-icon" d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>
+    <path class="restore-icon" d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/>
+  </svg>
+  <span>시간표 크게</span>
+</button>
