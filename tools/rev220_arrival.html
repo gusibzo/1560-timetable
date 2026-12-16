@@ -1,0 +1,336 @@
+<button type="button" id="khu-watch" aria-controls="khu-dialog" aria-haspopup="dialog">
+  <span class="khu-caption"><strong>경희대 도착 예상</strong><span id="khu-bus"></span></span>
+  <span id="khu-result" aria-live="polite" aria-atomic="true">
+    <b id="khu-time"></b><span id="khu-left">차량 지정</span>
+  </span>
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+</button>
+<!-- dialog -->
+<style id="khu-style">
+#khu-watch,#khu-menu,#khu-dialog button{
+  font-family:inherit;cursor:pointer;touch-action:manipulation;min-height:46px;
+  font-weight:800;border-radius:11px;border:1px solid transparent;
+}
+#khu-watch,#khu-menu{background:#d7f5eb;color:#103e3a;border-color:#6bbcac}
+#khu-watch{display:flex;align-items:center;gap:4px;width:calc(100% - 12px);
+  margin:5px auto 0;padding:5px 9px 5px 12px;text-align:left;line-height:1.25;
+  font-size:15px;letter-spacing:-.4px;font-variant-numeric:tabular-nums;word-break:keep-all}
+#khu-watch svg{flex:none}
+#khu-watch .khu-caption{display:grid;gap:2px;min-width:0;margin-right:auto}
+#khu-bus,#khu-left{font-size:14px;font-weight:750}
+#khu-result{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:1px 10px;
+  text-align:right;max-width:56%}
+#khu-time{font-size:24px;font-weight:950;line-height:1.1;color:#005549;white-space:nowrap}
+#khu-time:empty,#khu-bus:empty{display:none}
+#khu-time:empty+#khu-left{font-size:16px}
+#khu-watch[data-alert] {background:#fff4d4;border-color:#d9b754;color:#594007}
+#khu-menu{display:block;width:100%;margin:0 0 12px;font-size:17px}
+#rev110-bus-dialog{max-height:100%;overflow:auto;overscroll-behavior:contain}
+#khu-dialog{position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 20px));
+  max-height:calc(100% - 28px);max-height:calc(100dvh - 28px);padding:0;border:0;
+  border-radius:19px;overscroll-behavior:contain;overflow:auto;
+  background:#f2f6fa;color:#122b49;box-shadow:0 16px 58px #06172e66;
+  font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+#khu-dialog:not([open]),#khu-dialog [hidden]{display:none!important}
+#khu-dialog::backdrop{background:#081728ad}
+#khu-dialog .khu-head,#khu-dialog .khu-line{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#khu-dialog .khu-head{position:sticky;top:0;background:#122b49;color:#fff;padding:8px 9px 8px 16px;z-index:1}
+#khu-dialog h2{letter-spacing:-.5px;font-size:20px;line-height:1.25}
+#khu-dialog .khu-head p{font-size:13px;color:#cfe1f4;margin-top:3px}
+#khu-dialog button{padding:4px 10px;background:#dee8f2;color:#143354;font-size:16px}
+#khu-dialog #khu-close{font-size:28px;line-height:1;min-width:46px;background:#284d70;color:#fff}
+#khu-dialog .khu-body{padding:14px}
+#khu-dialog .khu-choices,#khu-dialog form{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+#khu-dialog .khu-choices button{font-size:20px;min-height:50px}
+#khu-dialog .khu-choices button[aria-pressed="true"],#khu-dialog form button{background:#18568b;color:#fff}
+#khu-dialog form{margin:10px 0 0;grid-template-columns:minmax(0,1fr) auto}
+#khu-dialog input{width:100%;min-width:0;padding:6px 10px;font-family:inherit;font-weight:700;
+  font-size:19px;border:1px solid #99b1c6;color:#122b49;background:#fff;border-radius:10px}
+#khu-dialog input::placeholder{font-size:15px;color:#50657c}
+#khu-dialog #khu-save{padding:5px 15px}
+#khu-dialog .khu-line{margin:8px 0;font-size:14px;font-weight:700}
+#khu-dialog .khu-line button{font-size:14px;flex:none}
+#khu-dialog #khu-following{margin:0 0 12px;padding:10px;background:#d7f5eb;border-radius:12px;color:#103e3a}
+#khu-current{font-size:15px;overflow-wrap:anywhere;white-space:pre-line}
+#khu-dialog #khu-clear{background:#fff;border:1px solid #6bbcac;color:#103e3a}
+#khu-dialog #khu-list{display:grid;gap:7px}
+#khu-dialog .khu-choice{display:grid;grid-template-columns:1fr auto;align-items:center;
+  text-align:left;gap:1px 8px;padding:8px 12px;background:#fff;border-color:#ccd9e5}
+#khu-dialog .khu-choice[aria-pressed="true"]{background:#d7f5eb;border-color:#239984}
+#khu-dialog .khu-choice strong{font-size:19px}
+#khu-dialog .khu-choice span{font-size:14px;font-weight:650;color:#48617a}
+#khu-dialog .khu-choice b{font-size:19px;color:#006855;text-align:right}
+#khu-dialog .khu-choice small{grid-column:1/-1;font:inherit;font-size:14px;font-weight:600;
+  color:#365572;overflow-wrap:anywhere}
+#khu-dialog .khu-help,#khu-row{margin-top:12px;font-size:14px;line-height:1.55;color:#405a72}
+#khu-dialog #khu-row{padding:10px;border-radius:10px;background:#e0ebf8;color:#15375c;font-weight:700}
+#khu-dialog #khu-error{margin-top:6px;font-size:14px;font-weight:750;color:#972d1e}
+#khu-dialog button:disabled{cursor:wait;color:#445c78}
+#khu-watch:focus-visible,#khu-menu:focus-visible,#khu-dialog :focus-visible{outline:3px solid #ee9e00;outline-offset:2px}
+@media(max-width:440px){
+  #khu-result{flex-direction:column;align-items:flex-end}
+  #khu-time{font-size:21px}
+  #khu-dialog .khu-body{padding:12px}
+}
+</style>
+<dialog id="khu-dialog" aria-labelledby="khu-title">
+  <div class="khu-head">
+    <div><h2 id="khu-title">경희대정문 도착 예상</h2><p>정류소 29038 · 차량을 눌러 지정하세요</p></div>
+    <button type="button" id="khu-close" aria-label="도착 예상 닫기">×</button>
+  </div>
+  <div class="khu-body">
+    <div class="khu-line" id="khu-following" hidden>
+      <p id="khu-current" role="status"></p>
+      <button type="button" id="khu-clear">지정 해제</button>
+    </div>
+    <div class="khu-choices" role="group" aria-label="노선 선택">
+      <button type="button" id="khu-A" aria-pressed="true">1560A</button>
+      <button type="button" id="khu-B" aria-pressed="false">1560B</button>
+    </div>
+    <form id="khu-form" novalidate>
+      <input id="khu-number" inputmode="numeric" maxlength="4" autocomplete="off"
+        aria-label="차량번호 끝 4자리" placeholder="차량번호 끝 4자리" aria-describedby="khu-error">
+      <button id="khu-save" type="submit">차량 지정</button>
+    </form>
+    <p id="khu-error" role="alert" hidden></p>
+    <div class="khu-line"><p id="khu-status" role="status"></p><button id="khu-refresh" type="button">새로고침</button></div>
+    <div id="khu-list" role="group" aria-label="운행 차량과 경희대정문 도착 예상 시각"></div>
+    <p id="khu-row" hidden></p>
+    <p class="khu-help">화면을 보는 동안 경기버스 위치를 30초마다 확인합니다. 위치와 시간표로 계산한 예상 시각은 교통 상황에 따라 달라집니다. 강남 경유 차량은 회차 후 정문에 도착할 때까지의 시간입니다.</p>
+    <p class="khu-help">지정을 해제하고 시간표 왼쪽 순번을 누르면 오늘 운행표 기준으로 볼 수 있습니다. 순번과 차량번호는 별개입니다.</p>
+  </div>
+</dialog>
+<script id="khu-model">
+/* arrival model */
+</script>
+<script id="khu-control">
+(() => {
+  'use strict';
+  const model = KhuArrival;
+  const key = '1560-khu-vehicle-v1';
+  const $ = id => document.getElementById('khu-' + id);
+  const dialog = $('dialog');
+  const write = (id, value) => {
+    if ($(id).textContent !== value) $(id).textContent = value;
+  };
+  const label = bus => '1560' + bus.route + ' · ' + bus.vehicle + '호';
+  const offline = () => navigator.onLine === false;
+  function readChoice() {
+    try {
+      const value = JSON.parse(localStorage.getItem(key));
+      if (model.validRoute(value?.route) && model.validPlate(value.vehicle)) return value;
+    } catch (_) {}
+    return null;
+  }
+  let choice = readChoice();
+  let route = choice?.route || 'A';
+  let temporary = false;
+  const feeds = {A: {}, B: {}};
+
+  function current(id, now) {
+    const data = feeds[id].data;
+    return !offline() && data && model.fresh(data.at, now) ? data : null;
+  }
+
+  async function getJson(url) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8500);
+    try {
+      const response = await fetch(url, {cache: 'no-store', credentials: 'omit',
+        referrerPolicy: 'no-referrer', signal: controller.signal});
+      return response.ok ? await response.json() : null;
+    } catch (_) { return null; }
+    finally { clearTimeout(timeout); }
+  }
+
+  async function refresh(id, force = false) {
+    const feed = feeds[id];
+    if (document.hidden || offline() || feed.loading ||
+        (!force && Date.now() - feed.started < 30000)) return;
+    feed.loading = true;
+    feed.started = Date.now();
+    render();
+    try {
+      // Only request entire routes. The selected suffix is matched on this device.
+      const [file, live] = await Promise.all([
+        getJson('./route-video-data/' + id + '.json'),
+        getJson('https://timetable-kma-feed.gusibzo.chatgpt.site/api/gbis/' + id)
+      ]);
+      const now = Date.now();
+      // Retain only stop metadata if a later request to Pages fails.
+      if (file?.route === id && Array.isArray(file.stops)) feed.stops = file.stops;
+      const data = model.positions(id, file || {route: id, stops: feed.stops}, live, now);
+      if (data && (!current(id, now) || data.at >= feed.data.at)) feed.data = data;
+      feed.failed = !data;
+    } catch (_) { feed.failed = true; }
+    finally {
+      feed.loading = false;
+      render();
+    }
+  }
+
+  function unavailability(id) {
+    if (offline()) return '인터넷 연결 필요';
+    const feed = feeds[id];
+    if (feed.loading && !feed.data) return '위치 조회 중';
+    return feed.data ? '위치 갱신 지연' : '위치 정보 없음';
+  }
+
+  function rowEstimate(now) {
+    const no = Number(rev63SelectedBus());
+    if (!Number.isInteger(no) || no < 1 || no > 13) return null;
+    const trip = model.scheduled(no, now);
+    if (!trip) return {title: no + '번차 · 시간표', time: '', left: '오늘 남은 운행 없음'};
+    const time = model.clock(trip.eta, now);
+    const start = (trip.previous ? '어제 ' : '') + model.clock(trip.start, now);
+    const state = trip.previous ? '어제 ' : trip.start > now ? '다음 ' : '오늘 ';
+    return {title: no + '번차 · ' + state + trip.trip + '회 시간표', time,
+      left: trip.start > now ? start + ' 출발 예정' : model.remaining(trip.eta, now),
+      detail: no + '번차 ' + trip.trip + '회 · ' + start + ' 출발 · 정문 ' + time + ' 예상 (시간표 기준)'};
+  }
+
+  function busEstimate(now) {
+    const {route: id, vehicle} = choice;
+    const data = current(id, now);
+    const bus = data?.matches.get(vehicle);
+    const title = label(choice);
+    const stamp = data ? (data.published ? '저장 자료 ' : '') + model.clock(data.at, now) + ' 기준' : '';
+    if (!bus) {
+      const left = !data ? unavailability(id) : data.matches.has(vehicle)
+        ? '차량 구분 불가' : '운행 정보 없음';
+      return {title, left, time: '', detail: [title, left, stamp].filter(Boolean).join(' · '), alert: true};
+    }
+    const time = bus.eta > now ? model.clock(bus.eta, now) : '';
+    const left = bus.eta ? model.remaining(bus.eta, now) : bus.state;
+    const detail = title + ' · ' + stamp + '\n' + bus.stop +
+      (bus.eta ? ' · ' + bus.state : '') + '\n' + (time ? time + ' 예상 · ' : '') + left;
+    return {title: title + (bus.state === '강남 경유' ? ' · 강남 경유' : ''), time, left, detail};
+  }
+
+  function vehicleButton(bus, now) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'khu-choice';
+    button.dataset.vehicle = bus.vehicle;
+    const active = choice?.route === route && choice.vehicle === bus.vehicle;
+    button.setAttribute('aria-pressed', String(active));
+    const number = document.createElement('strong');
+    const direction = document.createElement('span');
+    number.textContent = bus.vehicle + '호 ';
+    direction.textContent = bus.state;
+    number.append(direction);
+    const eta = document.createElement('b');
+    eta.textContent = bus.eta > now ? model.clock(bus.eta, now) : bus.eta ? '확인 중' : '';
+    const stop = document.createElement('small');
+    stop.textContent = bus.stop;
+    button.append(number, eta, stop);
+    const id = route;
+    button.addEventListener('click', () => select({route: id, vehicle: bus.vehicle}));
+    return button;
+  }
+
+  let listSignature;
+  function render() {
+    const now = Date.now();
+    const row = rowEstimate(now);
+    const result = choice ? busEstimate(now) : row || {title: '', time: '', left: '차량 지정'};
+    write('bus', result.title);
+    write('time', result.time);
+    write('left', result.left);
+    $('watch').toggleAttribute('data-alert', !!result.alert);
+    if (!dialog.open) return;
+    $('following').hidden = !choice;
+    write('current', choice ? result.detail + (temporary ? '\n이 화면에서만 유지됩니다.' : '') : '');
+    $('row').hidden = !row;
+    write('row', row ? row.detail || row.title + ' · ' + row.left : '');
+    for (const id of ['A','B']) $(id).setAttribute('aria-pressed', String(route === id));
+    const feed = feeds[route];
+    const data = current(route, now);
+    $('refresh').disabled = !!feed.loading;
+    write('refresh', feed.loading ? '조회 중' : '새로고침');
+    let status = unavailability(route);
+    if (data) {
+      const count = data.list.length;
+      const summary = count ? count + '대' : data.matches.size ? '차량 구분 불가' : '운행 차량 없음';
+      status = (data.published ? '저장 자료 ' : '경기버스 ') + model.clock(data.at, now) + ' 기준 · ' + summary;
+      if (feed.failed) status += ' · 갱신 지연';
+    }
+    write('status', status);
+    // Preserve keyboard focus and scroll while a refresh is in flight.
+    const signature = JSON.stringify([route, choice, data?.at, data?.list, data?.list.map(b => b.eta > now)]);
+    if (signature === listSignature) return;
+    listSignature = signature;
+    const previous = document.activeElement?.closest?.('#khu-list button')?.dataset.vehicle;
+    const items = data ? data.list.map(bus => vehicleButton(bus, now)) : [];
+    $('list').replaceChildren(...items);
+    if (previous) {
+      const replacement = items.find(item => item.dataset.vehicle === previous);
+      (replacement || $('refresh')).focus({preventScroll: true});
+    }
+  }
+
+  function update(force = false) {
+    if (document.hidden) return;
+    render();
+    if (choice) refresh(choice.route, force);
+    if (dialog.open && route !== choice?.route) refresh(route, force);
+  }
+
+  function select(next) {
+    choice = next;
+    temporary = false;
+    try {
+      if (next) localStorage.setItem(key, JSON.stringify(next));
+      else localStorage.removeItem(key);
+    } catch (_) { temporary = true; }
+    dialog.close();
+    update();
+    $('watch').focus({preventScroll:true});
+  }
+  function showRoute(id) {
+    route = id;
+    $('number').value = '';
+    $('error').hidden = true;
+    dialog.scrollTop = 0;
+    update();
+  }
+  function open() {
+    dialog.showModal();
+    showRoute(choice?.route || route);
+  }
+  $('watch').addEventListener('click', open);
+  $('menu').addEventListener('click', () => {
+    document.getElementById('rev110-bus-close').click();
+    open();
+  });
+  $('close').addEventListener('click', () => dialog.close());
+  $('clear').addEventListener('click', () => select(null));
+  for (const id of ['A','B']) $(id).addEventListener('click', () => showRoute(id));
+  $('refresh').addEventListener('click', () => refresh(route, true));
+  $('form').addEventListener('submit', event => {
+    event.preventDefault();
+    const vehicle = $('number').value.trim();
+    if (!model.validPlate(vehicle)) {
+      write('error', '차량번호 끝 4자리를 숫자로 입력해 주세요.');
+      $('error').hidden = false;
+      $('number').focus();
+      return;
+    }
+    select({route, vehicle});
+  });
+  // The existing row buttons stop propagation. Read their new selection after the click.
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('.rev63-row-btn')) requestAnimationFrame(render);
+  }, true);
+  window.addEventListener('storage', event => {
+    if (!event.key || event.key === key) choice = readChoice();
+    if (!event.key || event.key === key || event.key === '1560-selected-bus-v1') update();
+  });
+  window.addEventListener('offline', render);
+  window.addEventListener('online', () => update(true));
+  window.addEventListener('pageshow', () => update());
+  document.addEventListener('visibilitychange', () => update(true));
+  setInterval(() => update(), 5000);
+  update();
+})();
+</script>
