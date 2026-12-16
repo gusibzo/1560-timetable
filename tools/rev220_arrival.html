@@ -1,9 +1,16 @@
 <button type="button" id="khu-watch" aria-controls="khu-dialog" aria-haspopup="dialog">
-  <span class="khu-caption"><strong>경희대 도착 예상</strong><span id="khu-bus"></span></span>
-  <span id="khu-result" aria-live="polite" aria-atomic="true">
-    <b id="khu-time"></b><span id="khu-left">차량 지정</span>
+  <span class="khu-main">
+    <span class="khu-caption"><strong>경희대 도착 예상</strong><span id="khu-bus"></span></span>
+    <span id="khu-result" aria-live="polite" aria-atomic="true">
+      <b id="khu-time"></b><span id="khu-left">차량 지정</span>
+    </span>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
   </span>
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+  <span id="khu-location" hidden>
+    <span id="khu-source">현재 위치</span>
+    <strong id="khu-stop" aria-live="polite"></strong>
+    <span id="khu-stamp"></span>
+  </span>
 </button>
 <!-- dialog -->
 <style id="khu-style">
@@ -12,9 +19,15 @@
   font-weight:800;border-radius:11px;border:1px solid transparent;
 }
 #khu-watch,#khu-menu{background:#d7f5eb;color:#103e3a;border-color:#6bbcac}
-#khu-watch{display:flex;align-items:center;gap:4px;width:calc(100% - 12px);
+#khu-watch{display:block;width:calc(100% - 12px);
   margin:5px auto 0;padding:5px 9px 5px 12px;text-align:left;line-height:1.25;
   font-size:15px;letter-spacing:-.4px;font-variant-numeric:tabular-nums;word-break:keep-all}
+#khu-watch .khu-main{display:flex;align-items:center;gap:4px}
+#khu-location:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:7px;border-top:1px solid #94cebe;padding-top:4px;margin-top:4px}
+#khu-source{border-radius:5px;background:#075d51;color:#fff;font-size:13px;padding:2px 6px;white-space:nowrap}
+#khu-stop{font-size:16px;font-weight:900;line-height:1.3;overflow-wrap:anywhere;word-break:normal}
+#khu-stamp{color:#285e56;font-weight:700;font-size:13px;white-space:nowrap}
 #khu-watch svg{flex:none}
 #khu-watch .khu-caption{display:grid;gap:2px;min-width:0;margin-right:auto}
 #khu-bus,#khu-left{font-size:14px;font-weight:750}
@@ -204,7 +217,9 @@
     const left = bus.eta ? model.remaining(bus.eta, now) : bus.state;
     const detail = title + ' · ' + stamp + '\n' + bus.stop +
       (bus.eta ? ' · ' + bus.state : '') + '\n' + (time ? time + ' 예상 · ' : '') + left;
-    return {title: title + (bus.state === '강남 경유' ? ' · 강남 경유' : ''), time, left, detail};
+    const source = data.published || feeds[id].failed ? '최근 위치' : '현재 위치';
+    return {title: title + (bus.state === '강남 경유' ? ' · 강남 경유' : ''), time, left, detail,
+      stop: bus.stop, source, observed: model.clock(data.at, now) + ' 기준'};
   }
 
   function vehicleButton(bus, now) {
@@ -237,6 +252,11 @@
     write('bus', result.title);
     write('time', result.time);
     write('left', result.left);
+    // Only the exact same fresh vehicle observation may supply the stop and ETA.
+    $('location').hidden = !result.stop;
+    write('source', result.source || '');
+    write('stop', result.stop || '');
+    write('stamp', result.observed || '');
     $('watch').toggleAttribute('data-alert', !!result.alert);
     if (!dialog.open) return;
     $('following').hidden = !choice;

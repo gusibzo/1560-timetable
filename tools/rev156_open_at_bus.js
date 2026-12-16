@@ -1,22 +1,30 @@
-/* Align the current bus row below the sticky header when opening the app. */
+/* Keep a row's top divider flush with the lower edge of the sticky header. */
 (() => {
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  let generation = 0;
+  const header = document.querySelector('.sticky-head');
+  const wrap = document.querySelector('main.wrap');
+  const rows = document.querySelector('#rows');
+  if (!header || !wrap) return;
+
+  let generation = 0, timer, touching = false, scrolling = false, pinned = null;
   const cancel = () => { generation++; };
   for (const name of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
     window.addEventListener(name, cancel, {passive:true});
   }
 
-  function alignBusRow() {
-    if (document.hidden) return;
-    if (typeof rev23SyncCounter === 'function') rev23SyncCounter();
-    const marker = document.querySelector('.grid tbody td.next > .time, .grid tbody .next-ext');
-    const row = marker && marker.closest('tr');
-    const header = document.querySelector('.sticky-head');
-    const wrap = document.querySelector('main.wrap');
-    if (!row || !header || !wrap) return;
+  function rule() {
+    if (document.hidden || touching || document.body?.style.overflow === 'hidden' ||
+        document.querySelector('dialog[open]') || window.visualViewport?.scale > 1) return null;
+    const style = getComputedStyle(header);
+    if (style.position === 'static') return null; // Custom arrival settings are open.
+    const edge = (parseFloat(style.top) || 0) + header.getBoundingClientRect().height;
+    return edge < window.innerHeight - 44 ? edge : null;
+  }
 
-    // Supply only the space needed to align even the final timetable row.
+  function align(row, edge) {
+    if (!row || edge == null) return;
+    const top = Math.max(0, window.scrollY + row.getBoundingClientRect().top - edge);
+    // Subtract the existing spacer without collapsing it under the user's finger.
     let space = document.getElementById('rev156-open-space');
     if (!space) {
       space = document.createElement('div');
@@ -25,26 +33,92 @@
       space.style.pointerEvents = 'none';
       wrap.appendChild(space);
     }
-    space.style.height = '0px';
-    const inset = parseFloat(getComputedStyle(header).top) || 0;
-    const headerBottom = inset + header.getBoundingClientRect().height;
-    const top = Math.max(0, window.scrollY + row.getBoundingClientRect().top - headerBottom - 8);
     const scroller = document.scrollingElement || document.documentElement;
-    const maxScroll = Math.max(0, scroller.scrollHeight - window.innerHeight);
-    space.style.height = Math.max(0, Math.ceil(top - maxScroll)) + 'px';
-    window.scrollTo({top, left:window.scrollX, behavior:'auto'});
+    const height = scroller.scrollHeight - (parseFloat(space.style.height) || 0);
+    const needed = Math.max(0, Math.ceil(top + window.innerHeight - height)) + 'px';
+    if (space.style.height !== needed) space.style.height = needed;
+    pinned = row;
+    // The browser rounds scroll positions to physical pixels.
+    if (Math.abs(top - window.scrollY) > 0.6) {
+      window.scrollTo({top, left:window.scrollX, behavior:'instant'});
+    }
   }
 
   function onOpen() {
     if (document.hidden) return;
     const current = ++generation;
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (current === generation) alignBusRow();
+      if (current !== generation || document.hidden) return;
+      if (typeof rev23SyncCounter === 'function') rev23SyncCounter();
+      const marker = document.querySelector('.grid tbody td.next > .time, .grid tbody .next-ext');
+      align(marker?.closest('tr'), rule());
     }));
   }
   window.addEventListener('pageshow', onOpen);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) cancel(); else onOpen();
+    if (!document.hidden) return onOpen();
+    // Switching apps can interrupt a swipe before the touchend is dispatched.
+    touching = scrolling = false;
+    clearTimeout(timer);
+    cancel();
   });
   if (document.readyState === 'complete') onOpen();
+  if (!rows) return;
+
+  function settle() {
+    clearTimeout(timer);
+    if (!scrolling || touching) return;
+    scrolling = false;
+    const edge = rule();
+    if (edge == null || !rows.children.length) return;
+    const first = rows.firstElementChild.getBoundingClientRect();
+    const last = rows.lastElementChild.getBoundingClientRect();
+    // Leave the day tabs, column headings and everything below the table accessible.
+    if (edge < first.top - 12 || edge > last.top + last.height / 2) return;
+    let closest, distance = Infinity;
+    for (const row of rows.children) {
+      const delta = Math.abs(row.getBoundingClientRect().top - edge);
+      if (delta < distance) { closest = row; distance = delta; }
+    }
+    align(closest, edge);
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (scrolling && !touching) timer = setTimeout(settle, 180);
+  }
+  window.addEventListener('scroll', () => {
+    pinned = null;
+    scrolling = true;
+    schedule();
+  }, {passive:true});
+  document.addEventListener('scrollend', settle);
+  window.addEventListener('touchstart', () => { touching = true; }, {passive:true});
+  for (const name of ['touchend','touchcancel']) {
+    window.addEventListener(name, event => {
+      touching = event.touches.length > 0;
+      schedule();
+    }, {passive:true});
+  }
+
+  // A duty selection should bring that row to the rule without changing any trip.
+  rows.addEventListener('click', event => {
+    const button = event.target.closest('.rev63-row-btn');
+    if (!button) return;
+    const current = generation;
+    requestAnimationFrame(() => {
+      if (current === generation && button.isConnected && button.getAttribute('aria-pressed') === 'true') {
+        align(button.closest('tr'), rule());
+      }
+    });
+  }, true);
+
+  // A long station name, a reservation or a new bus icon may change the heights.
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => {
+      if (pinned?.isConnected && !scrolling) align(pinned, rule());
+    });
+    observer.observe(header);
+    observer.observe(rows);
+  }
 })();
