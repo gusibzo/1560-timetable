@@ -5,6 +5,7 @@
   const wrap = document.querySelector('main.wrap');
   const rows = document.querySelector('#rows');
   if (!header || !wrap) return;
+  const headings = rows?.parentElement?.tHead;
 
   let generation = 0, timer, touching = false, scrolling = false, pinned = null;
   const cancel = () => { generation++; };
@@ -12,12 +13,22 @@
     window.addEventListener(name, cancel, {passive:true});
   }
 
+  // The real column headings stick below the compact bar. Use the same
+  // measured edge for opening, taps, snapping, and restoring the full view.
+  function headerEdge(style) {
+    const edge = (parseFloat(style.top) || 0) + header.getBoundingClientRect().height;
+    if (!expanded || !headings) return edge;
+    const offset = edge + 'px';
+    if (headings.style.top !== offset) headings.style.top = offset;
+    return edge + headings.getBoundingClientRect().height;
+  }
+
   function rule() {
     if (document.hidden || touching || document.body?.style.overflow === 'hidden' ||
         document.querySelector('dialog[open]') || window.visualViewport?.scale > 1) return null;
     const style = getComputedStyle(header);
     if (style.position === 'static') return null; // Custom arrival settings are open.
-    const edge = (parseFloat(style.top) || 0) + header.getBoundingClientRect().height;
+    const edge = headerEdge(style);
     return edge < window.innerHeight - 44 ? edge : null;
   }
 
@@ -66,7 +77,7 @@
       clearTimeout(timer);
       scrolling = false;
       pinned = null;
-      const before = header.getBoundingClientRect().bottom;
+      const before = headerEdge(getComputedStyle(header));
       const list = Array.from(rows.children);
       const first = list.findIndex(row => row.getBoundingClientRect().bottom > before + 1);
       const day = document.body?.dataset.day;
@@ -163,9 +174,11 @@
   // A long station name, a reservation or a new bus icon may change the heights.
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(() => {
+      if (expanded) headerEdge(getComputedStyle(header));
       if (pinned?.isConnected && !scrolling) align(pinned, rule());
     });
     observer.observe(header);
     observer.observe(rows);
+    if (headings) observer.observe(headings);
   }
 })();

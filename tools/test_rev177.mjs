@@ -15,9 +15,9 @@ assert.match(page,/<link rel="manifest" href="\.\/alarm\.webmanifest">/);
 assert.match(page,/id="installBtn"/);assert.match(page,/beforeinstallprompt/);
 const mm=JSON.parse(readFileSync(root+'/manifest.webmanifest','utf8'));
 assert.equal(mm.start_url,'./');assert.ok(mm.shortcuts.some(s=>s.url==='./alarm.html'));
-// The timetable keeps its side tools and gains one alarm shortcut.
-assert.equal((main.match(/id="alarmQuick" href="\.\/alarm\.html"/g)||[]).length,1);
-assert.match(main,/id="gpsQuick"[^>]*>🧭<\/button>\s*<a class="side-tool" id="alarmQuick"/);
+// The independently installed alarm still works without an on-table shortcut.
+assert.match(main,/id="gpsQuick"/);
+assert.doesNotMatch(main,/id="alarmQuick"|rev177-alarm-shortcut-time/);
 assert.match(sw,/notificationclick/);
 assert.match(page,/<title>1560 알람/);
 for(const tab of ['alarm','more']) assert.match(page,new RegExp(`data-tab="${tab}"`));
@@ -52,11 +52,4 @@ assert.equal(C.untilText((26*60)*60000),'1일 2시간');
 assert.equal(C.relDay(at(2026,11,2,4,45),at(2026,11,1,15,30)),'내일');
 assert.equal(C.repeatText([1,2,3,4,5]),'평일');
 assert.deepEqual({...C.formatTime(15,35,false)},{ap:'오후',hm:'3:35'});
-// The main-page badge shows the nearest enabled alarm.
-const badge=main.match(/<script id="rev177-alarm-shortcut-time">([\s\S]*?)<\/script>/)[1];
-const label={textContent:''},link={attrs:{},setAttribute(k,v){this.attrs[k]=v;}};
-const store={'bus1560.alarm.v1':JSON.stringify({alarms:[{...base,enabled:false,h:3,m:55},{...base},{...base,h:19,m:0,date:'2026-11-01'}]})};
-class FakeDate extends Date{constructor(...a){super(...(a.length?a:[+at(2026,11,1,15,30)]));}static now(){return +at(2026,11,1,15,30);}}
-vm.runInNewContext(badge,{document:{getElementById:id=>id==='alarmQuickTime'?label:link},localStorage:{getItem:k=>store[k]??null},window:{addEventListener(){}},setInterval(){},Date:FakeDate,JSON,String,Array});
-assert.equal(label.textContent,'19:00');
-console.log('Rev177: alarm page, scheduling (one-time/weekday/dated/snooze), due detection and timetable shortcut passed');
+console.log('Rev177: standalone alarm scheduling, due detection and offline entry passed');

@@ -7,7 +7,7 @@ const html = readFileSync(root + '/index.html', 'utf8');
 const script = html.match(/<script id="rev156-open-at-bus">([\s\S]*?)<\/script>/)?.[1];
 assert.ok(script, 'The published page must include the opening behavior');
 
-function fixture({rowTop=900, pageHeight=1800, inset=0, extension=false}={}) {
+function fixture({rowTop=900, pageHeight=1800, inset=0, headingHeight=0, extension=false}={}) {
   const events = {}, frames = [], scrolls = [];
   let spacer = null, syncs = 0, timer, resize;
   const window = {
@@ -30,7 +30,8 @@ function fixture({rowTop=900, pageHeight=1800, inset=0, extension=false}={}) {
   const row = makeRow(rowTop,80);
   const children = [row,makeRow(rowTop+80,108),makeRow(rowTop+188,72)];
   children.forEach((r,i)=>{r.previousElementSibling=children[i-1];});
-  const rows = {children, firstElementChild:row, lastElementChild:children[2],
+  const headings = {style:{},getBoundingClientRect:()=>({height:headingHeight})};
+  const rows = {parentElement:{tHead:headings},children, firstElementChild:row, lastElementChild:children[2],
     addEventListener:window.addEventListener};
   const marker = {closest:()=>row};
   const scroller = {get scrollHeight(){return pageHeight+parseFloat(spacer?.style.height||0);}};
@@ -57,7 +58,7 @@ function fixture({rowTop=900, pageHeight=1800, inset=0, extension=false}={}) {
     ResizeObserver:class {constructor(fn){resize=fn;}observe(){}},
     rev23SyncCounter:()=>{syncs++;},
   });
-  return {window,document,history,scrolls,header,children,resize,focus,
+  return {window,document,history,scrolls,header,children,resize,focus,headings,
     emit(name,event={}){for(const fn of events[name]||[]) fn(event);},
     slide(y){window.scrollY=y;this.emit('scroll');},
     idle(){timer?.();},
@@ -139,3 +140,11 @@ large.focus.click();
 large.flush();
 assert.equal(large.focus.textContent,'시간표 크게');
 assert.equal(large.window.scrollY,680,'Restore the previously visible duty');
+
+const sticky=fixture({headingHeight:38,inset:5});
+sticky.slide(675);
+sticky.focus.click();sticky.flush();
+assert.equal(sticky.headings.style.top,'65px');
+assert.equal(sticky.window.scrollY,797,'First visible row clears both the toolbar and the sticky headings');
+sticky.focus.click();sticky.flush();
+assert.equal(sticky.window.scrollY,675,'Restoring the full view removes the heading offset');

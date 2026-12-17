@@ -1,0 +1,307 @@
+/* The expanded view uses the real column headings and duty buttons. */
+body[data-day="weekday"]  { --board-day: "평일"; }
+body[data-day="saturday"] { --board-day: "토요일"; }
+body[data-day="sunday"]   { --board-day: "일·공휴일"; }
+.sticky-head.schedule-focus {
+  border: 0 !important;
+  padding: 0 !important;
+  margin-bottom: 0 !important;
+  box-shadow: none !important;
+}
+.sticky-head.schedule-focus .plate {
+  border: 1px solid #0e294b;
+  border-radius: 14px 14px 0 0 !important;
+  padding: 7px 9px !important;
+  background: linear-gradient(110deg,#0b203e,#173b64) !important;
+  box-shadow: none !important;
+}
+.sticky-head.schedule-focus .route-no {
+  font: 900 clamp(23px,6.6vw,31px)/1 Arial,sans-serif !important;
+  color: white !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-shadow: none !important;
+  letter-spacing: -.8px !important;
+  gap: 7px;
+}
+.schedule-focus .route-no::before {
+  content: "";
+  width: 32px; height: 32px;
+  border-radius: 9px;
+  background: #ed3545 center/24px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M4 5Q4 2 12 2T20 5V18Q20 20 18.8 20V22H16V20H8V22H5.2V20Q4 19.8 4 18Z'/%3E%3Cg fill='%23e63243'%3E%3Crect x='6' y='7' width='12' height='6.3' rx='1'/%3E%3Crect x='9' y='4' width='6' height='1.5' rx='.75'/%3E%3Ccircle cx='7.4' cy='16.6' r='1.3'/%3E%3Ccircle cx='16.6' cy='16.6' r='1.3'/%3E%3C/g%3E%3C/svg%3E");
+}
+.schedule-focus .route-no::after {
+  content: var(--board-day) " 시간표";
+  padding-left: 9px;
+  margin-left: 2px;
+  border-left: 1px solid #6682a3;
+  font: 750 clamp(14px,3.95vw,18px)/1.25 system-ui,sans-serif;
+  letter-spacing: -.6px;
+  color: #e6f0ff;
+}
+.schedule-focus .route-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.sticky-head #schedule-focus {
+  padding: 6px 10px;
+  border: 1px solid #ffe592;
+  background: #ffda59;
+  border-radius: 10px;
+  font-size: 15px;
+  letter-spacing: -.5px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.sticky-head #schedule-focus:active { background: #ffbb31; }
+@media (max-width: 359px) {
+  .schedule-focus .route-no::after { content: var(--board-day); padding-left: 5px; margin-left: 0; }
+  .sticky-head.schedule-focus .plate { padding: 5px !important; }
+  .sticky-head #schedule-focus { padding: 4px 6px; font-size: 14px; gap: 3px; }
+  .schedule-focus .route-no::before { display: none; }
+}
+
+/* Single continuous rules. The two warm columns distinguish the A services. */
+main.wrap .board {
+  --ink-time: #0f293f;
+  --frame: #364f69;
+  --rail: #1061cf;
+  --duty: #eaff00;
+  --duty-edge: #667500;
+  --column: #b7c5d4;
+  --divider: #96aabe;
+  border: 2px solid var(--frame);
+  border-radius: 13px !important;
+  overflow: visible !important;
+  box-shadow: 0 5px 12px -8px #0e2f5370 !important;
+}
+.board .grid { border-collapse: separate; border-spacing: 0; }
+.board .grid col.no { width: clamp(44px,12%,70px); }
+main.wrap .schedule-focus ~ .board { border-radius: 0 0 13px 13px !important; }
+.schedule-focus ~ .board .grid thead {
+  position: sticky;
+  z-index: 10;
+}
+.board .grid thead tr > th:nth-child(n) {
+  background: #deebf9 !important;
+  color: #153955 !important;
+  padding: 9px 0 !important;
+  font-size: clamp(14px,3.95vw,18px) !important;
+  font-weight: 800;
+  text-shadow: none !important;
+  letter-spacing: -.25px;
+  border: 0 !important;
+  border-right: 1px solid #a8bdd2 !important;
+  border-bottom: 2px solid var(--frame) !important;
+}
+.board .grid thead tr > th:first-child {
+  background: #253f5e !important;
+  color: #fff !important;
+  border-radius: 10px 0 0;
+}
+.board .grid thead tr > th:is(:nth-child(2),:nth-child(3)) {
+  background: #ffecb7 !important;
+  color: #674309 !important;
+  border-right-color: #d3b772 !important;
+}
+.board .grid thead tr > th:last-child { border-radius: 0 10px 0 0; border-right: 0 !important; }
+.schedule-focus ~ .board .grid thead tr > th { border-radius: 0; }
+.board .grid #rows > tr {
+  --paper: #fff;
+  --cell: var(--paper);
+  --morning: #fff9e9;
+  --number: #edf3f9;
+}
+.board .grid #rows > tr:nth-child(even) {
+  --paper: #f2f7fd;
+  --morning: #fff3d2;
+  --number: #e5edf6;
+}
+body[data-day] main.wrap .board table.grid tbody#rows > tr > td {
+  background: var(--cell) !important;
+  color: var(--ink-time) !important;
+  font: 750 clamp(15px,4.8vw,23px)/1.16 Arial,Roboto,"Noto Sans KR",sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.45px;
+  white-space: nowrap;
+  height: clamp(54px,14.4vw,68px);
+  padding: 7px 1px;
+  vertical-align: middle;
+  border: 0 !important;
+  border-bottom: var(--h-width,1px) solid var(--divider) !important;
+  border-right: var(--v-width,1px) solid var(--column) !important;
+  /* Inset rails don't change the cell or column widths. */
+  box-shadow: inset var(--left,0px) 0 var(--side,var(--rail)),
+              inset var(--right,var(--duty-right,0px)) 0 var(--right-color,var(--duty-edge)),
+              inset 0 var(--top,0px) var(--duty-edge),
+              inset 0 var(--bottom,0px) var(--duty-edge) !important;
+}
+.board .grid #rows > tr > td:is(:nth-child(2),:nth-child(3)) { --cell: var(--morning); }
+.board .grid #rows > tr > td:nth-child(3) { --column: #9eabbb; }
+.board .grid #rows > tr > td:last-child { --v-width: 0px; }
+.board .grid #rows > tr:last-child > td { --h-width: 0px; }
+.board .grid #rows > tr:last-child > td:first-child { border-bottom-left-radius: 10px; }
+.board .grid #rows > tr:last-child > td:last-child { border-bottom-right-radius: 10px; }
+.board .grid #rows > tr > td.no {
+  --cell: var(--number);
+  --column: #98adc1;
+  padding: 0 !important;
+}
+.board .grid #rows .rev63-row-btn {
+  width: 100%; min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #1b4167;
+  isolation: isolate;
+  position: relative;
+  font: 800 clamp(15px,4.25vw,21px)/1 Arial,sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  border-radius: 0;
+}
+.board .grid #rows .rev63-row-btn::before {
+  content: ""; position: absolute; inset: 5px max(4px,calc(50% - 18px));
+  border: 1px solid #b0c1d3;
+  background: #fff;
+  border-radius: 9px;
+  box-shadow: 0 1px 1px #112e4c14;
+  z-index: -1;
+}
+.board .grid #rows .rev63-row-btn:focus-visible { outline-offset: -3px; }
+.board .grid #rows .trip-slot { font-variant-numeric: tabular-nums; letter-spacing: inherit; }
+.board .grid #rows .time.trip-slot { min-height: 34px; min-width: min(44px,100% - 8px); }
+.board .grid #rows .trip-slot:is(:focus-visible,[aria-pressed="true"]) {
+  outline: 2px solid #155cd2;
+  outline-offset: 1px;
+  border-radius: 6px !important;
+  background: #fff !important;
+  color: #0c4fab !important;
+}
+/* Keep the selection clear of the fuel note and Gangnam service underneath. */
+.board .grid #rows td:not(.next):has(.ext,.first-fuel-note) > .time {
+  margin-bottom: 4px;
+  outline-offset: 0;
+}
+
+/* Follow the live departure, including Gangnam extras after the last base trip. */
+.board .grid:has(td.next:nth-child(2)) tr > :nth-child(2),
+.board .grid:has(td.next:nth-child(3)) tr > :nth-child(3),
+.board .grid:has(td.next:nth-child(4)) tr > :nth-child(4),
+.board .grid:has(td.next:nth-child(5)) tr > :nth-child(5),
+.board .grid:has(td.next:nth-child(6),td:nth-child(6) > .next-ext) tr > :nth-child(6) {
+  --left: 2px; --right: -2px; --right-color: var(--rail);
+}
+.board .grid #rows > tr > td.edge { --ink-time: #b71936; }
+body[data-day="sunday"] .board .grid #rows > tr:not(.rev63-row-selected) > td.edge {
+  --cell: #b7283c; --ink-time: #fff; --extra-ink: #fff;
+}
+.board .grid #rows > tr > td.special-time-pink {
+  --cell: #ffdeea; --ink-time: #95133d;
+}
+.board .grid #rows .special-time-pink > .time { color: inherit !important; }
+.board .grid #rows td.edge > .time,
+.board .grid #rows td.special-time-pink > .time { font-weight: 750 !important; }
+.board .grid #rows .ext {
+  display: block;
+  margin: 0 auto;
+  font: 750 clamp(11px,3.12vw,14px)/1.25 system-ui,sans-serif;
+  letter-spacing: -.4px;
+  color: var(--extra-ink,#80470b) !important;
+}
+.board .grid #rows .ext .trip-slot-extra {
+  display: block; margin: 2px auto 0;
+  outline-offset: -1px;
+  font: 800 clamp(14px,3.8vw,19px)/1.38 Arial,sans-serif;
+  min-width: min(44px,100%);
+}
+.board .grid #rows .first-fuel-note {
+  width: fit-content;
+  padding: 2px 5px; margin: 0 auto;
+  font: 800 clamp(11px,3.2vw,14px)/1.25 system-ui,sans-serif;
+  letter-spacing: -.5px;
+  border-radius: 5px;
+  background: #ffe0d5;
+  color: #a51f15 !important;
+}
+
+/* Preserve the original fluorescent selection all the way across the row. */
+.board .grid tbody#rows > tr.rev63-row-selected > td {
+  --cell: var(--duty); --ink-time: #18202e;
+  --top: 2px; --bottom: -2px;
+  --column: #b2c42b; --divider: var(--duty-edge);
+}
+.board .grid tbody#rows > tr.rev63-row-selected > td:first-child {
+  --left: 2px; --side: var(--duty-edge);
+}
+.board .grid #rows > tr.rev63-row-selected > td:last-child { --duty-right: -2px; }
+.board .grid #rows .rev63-row-btn[aria-pressed="true"] { color: white; }
+.board .grid #rows .rev63-row-btn[aria-pressed="true"]::before {
+  background: #112d4b; border-color: #112d4b;
+}
+.board .grid #rows tr.rev63-row-selected .ext { --extra-ink: #273006; }
+.board .grid #rows tr.rev63-row-selected td:not(.next) > .time[aria-pressed="true"],
+.board .grid #rows tr.rev63-row-selected .ext:not(.next-ext) > .trip-slot-extra[aria-pressed="true"] {
+  background: var(--duty) !important;
+  color: #103477 !important;
+}
+.board .grid #rows .ext.next-ext {
+  padding: 4px 0;
+  margin: 1px 3px;
+  background: #0e58bd !important;
+  color: white !important;
+  border-radius: 6px;
+}
+.board .grid #rows .ext.next-ext .trip-slot-extra:is(:focus-visible,[aria-pressed="true"]) {
+  outline: 2px solid white;
+  outline-offset: -1px;
+}
+
+/* Keep the bus artwork and its A/B sign, giving the digits their own baseline. */
+.board .grid #rows > tr > td.next::before,
+.board .grid #rows > tr > td.next::after { content: none !important; animation: none !important; }
+.board .grid #rows > tr > td.next > .time {
+  --bus: min(13vw,60px);
+  display: flex !important;
+  align-items: center !important;
+  width: min(100% - 6px,76px) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 1px auto 4px !important;
+  padding: calc(var(--bus)*.82) 0 4px !important;
+  left: auto !important;
+  transform: none !important;
+  animation: none !important;
+  filter: none !important;
+  font-size: clamp(14px,4.38vw,20px) !important;
+  line-height: 1.18 !important;
+  letter-spacing: -.45px !important;
+  color: #fff !important;
+  text-shadow: none !important;
+  border-radius: 9px !important;
+  box-shadow: 0 0 0 2px #1765d7 !important;
+  background: #10151b url("./icons/icon-192.png") center calc(var(--bus)*-.06) / var(--bus) var(--bus) no-repeat !important;
+}
+.board .grid #rows > tr > td.next > .time > .rev55-route-sign {
+  top: calc(var(--bus)*.124) !important;
+  width: calc(var(--bus)*.50);
+  height: calc(var(--bus)*.11) !important;
+  left: 50% !important; right: auto !important; transform: translateX(-50%);
+  font-size: calc(var(--bus)*.091) !important;
+  letter-spacing: 0 !important;
+}
+.board .grid #rows > tr > td.next > .time:is(:focus-visible,[aria-pressed="true"]) {
+  outline: 2px solid #fff !important;
+  outline-offset: -2px !important;
+}
+.board .grid:has(td.next:nth-child(2)) thead th:nth-child(2),
+.board .grid:has(td.next:nth-child(3)) thead th:nth-child(3),
+.board .grid:has(td.next:nth-child(4)) thead th:nth-child(4),
+.board .grid:has(td.next:nth-child(5)) thead th:nth-child(5),
+.board .grid:has(td.next:nth-child(6),td:nth-child(6) > .next-ext) thead th:nth-child(6) {
+  color: white !important; background: var(--rail) !important;
+  border-right-color: var(--rail) !important;
+  border-bottom-color: #064799 !important;
+}
