@@ -43,6 +43,35 @@ const KhuArrival = (() => {
     return null;
   }
 
+  // The feed never reported the final stop for the observed vehicles: it dropped
+  // them at the stop before the gate. Remember only what this open page has seen.
+  const seen = new Map();
+  const arrivalWindow = 10 * minute;
+
+  // Time already spent at one stop counts against the remaining estimate.
+  function firstSeen(route, bus, at, beforeGate) {
+    const id = route + bus.vehicle, old = seen.get(id);
+    if (old && !old.arrivedAt && old.seq === bus.seq && at >= old.at && at - old.last <= 10 * minute) {
+      old.last = at;
+      return old.at;
+    }
+    if (old && at < old.last) return at; // An older published snapshot is not a new position.
+    seen.set(id, {vehicle: bus.vehicle, seq: bus.seq, at, last: at, beforeGate, arrivedAt: 0});
+    return at;
+  }
+
+  function arrivals(route, at, matches) {
+    const result = new Map();
+    for (const [id, item] of seen) {
+      if (id[0] !== route) continue;
+      if (matches.has(item.vehicle)) { item.arrivedAt = 0; continue; }
+      // A long gap says nothing about when the vehicle reached the gate.
+      if (!item.arrivedAt && item.beforeGate && at > item.last && at - item.last <= 3 * minute) item.arrivedAt = at;
+      if (item.arrivedAt && at >= item.arrivedAt && at - item.arrivedAt <= arrivalWindow) result.set(item.vehicle, item.arrivedAt);
+    }
+    return result;
+  }
+
   // The position feed has no official ETA. Interpolate the timetable's two
   // published legs separately. Wider-spaced expressway points and Seoul
   // segments receive double weight relative to local stop intervals.
@@ -67,12 +96,19 @@ const KhuArrival = (() => {
       if (i === undefined || i > gate || (bus.stationId != null && bus.stationId !== stops[i].id)) return null;
       const base = {vehicle: bus.vehicle, seq: bus.seq, stop: stops[i].name};
       if (i < start) return {...base, state: '출발 전'};
-      if (i === gate) return {...base, state: '정문 부근'};
-      const left = i < mark
+      if (i === gate) {
+        firstSeen(route, bus, at, true);
+        return {...base, state: '정문 부근'};
+      }
+      const minutesLeft = i => Math.max(1, Math.round(i < mark
         ? total - anchor * (weight(i) - weight(start)) / (weight(mark) - weight(start))
-        : (total - anchor) * (weight(gate) - weight(i)) / (weight(gate) - weight(mark));
-      return {...base, state: i < turn ? '강남 경유' : '경희대 방면',
-        eta: at + Math.max(1, Math.round(left)) * minute};
+        : (total - anchor) * (weight(gate) - weight(i)) / (weight(gate) - weight(mark))));
+      const since = firstSeen(route, bus, at, i === gate - 1);
+      // A bus waiting at the origin has not started. Elsewhere it cannot be
+      // closer than its next stop, however long it has been standing still.
+      const eta = i === start ? at + minutesLeft(i) * minute
+        : Math.max(since + minutesLeft(i) * minute, at + minutesLeft(i + 1) * minute);
+      return {...base, state: i < turn ? '강남 경유' : '경희대 방면', eta};
     };
   }
 
@@ -99,7 +135,7 @@ const KhuArrival = (() => {
       matches.set(bus.vehicle, unique ? locate(bus, at, total) : null);
     }
     const list = [...matches.values()].filter(Boolean).sort((a, b) => b.seq - a.seq);
-    return {route, at, list, matches, published};
+    return {route, at, list, matches, published, arrivals: arrivals(route, at, matches)};
   }
   return {validRoute, validPlate, fresh, clock, remaining, scheduled, positions};
 })();

@@ -247,7 +247,8 @@ reopened.click('tripArrive');
 assert.equal(reopened.node('tripTimer').dataset.state, 'arrived');
 assert.equal(reopened.watches.size, 0);
 
-const friday = Date.parse('2026-11-13T00:25:00Z');
+// More than 90 minutes after the slot. Recent slots ask first (test_rev224).
+const friday = Date.parse('2026-11-13T03:00:00Z');
 const future = {};
 const fridayApp = boot(future, friday, false, ['2026-11-16']);
 fridayApp.reserve('9:20');

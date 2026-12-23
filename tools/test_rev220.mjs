@@ -81,8 +81,11 @@ for (const id of ['A','B']) {
     last = bus.eta;
   }
   const b = pos(id,gate-4);
-  const result = get([b],base-60000);
+  const earlier = {...b,vehicle:'0124'};
+  const result = get([earlier],base-60000);
   assert.equal(result.list[0].eta,get([b]).list[0].eta-60000);
+  // One minute at the same stop must not push the estimate back by a minute.
+  assert.equal(get([earlier]).list[0].eta,result.list[0].eta);
   assert.equal(result.list[0].state,'경희대 방면');
   assert.equal(get([b],base-180001),null);
   assert.equal(get([b],base+60001),null);
