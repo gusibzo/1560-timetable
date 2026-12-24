@@ -278,11 +278,11 @@ body[data-day="sunday"] .board .grid #rows > tr:not(.rev63-row-selected) > td.ed
   font-size: clamp(14px,4.38vw,20px) !important;
   line-height: 1.18 !important;
   letter-spacing: -.45px !important;
-  color: #fff !important;
+  color: #0f293f !important;
   text-shadow: none !important;
   border-radius: 9px !important;
   box-shadow: 0 0 0 2px #1765d7 !important;
-  background: #10151b url("./icons/icon-192.png") center calc(var(--bus)*-.06) / var(--bus) var(--bus) no-repeat !important;
+  background: #edfa0b url("./icons/bus-marker-neon.png") center calc(var(--bus)*-.06) / var(--bus) var(--bus) no-repeat !important;
 }
 .board .grid #rows > tr > td.next > .time > .rev55-route-sign {
   top: calc(var(--bus)*.124) !important;
@@ -293,7 +293,7 @@ body[data-day="sunday"] .board .grid #rows > tr:not(.rev63-row-selected) > td.ed
   letter-spacing: 0 !important;
 }
 .board .grid #rows > tr > td.next > .time:is(:focus-visible,[aria-pressed="true"]) {
-  outline: 2px solid #fff !important;
+  outline: 2px solid currentColor !important;
   outline-offset: -2px !important;
 }
 .board .grid:has(td.next:nth-child(2)) thead th:nth-child(2),

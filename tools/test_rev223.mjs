@@ -8,6 +8,9 @@ const css = html.match(/<style id="timetable-board">([\s\S]*?)<\/style>/)?.[1];
 assert.match(css, /--duty:\s*#eaff00;/);
 assert.match(css, /tr\.rev63-row-selected > td\s*\{\s*--cell: var\(--duty\)/);
 assert.match(css, /\.schedule-focus ~ \.board \.grid thead\s*\{\s*position: sticky/);
+const bus = css.match(/td\.next > \.time\s*\{([^}]*)\}/)?.[1];
+assert.match(bus, /background:\s*#edfa0b url\("\.\/icons\/bus-marker-neon\.png"\)/);
+assert.match(bus, /color:\s*#0f293f !important/);
 
 // Exercise the actual timetable selector with a changing set of duty rows.
 const from = html.indexOf('const rev63BusKey=');
