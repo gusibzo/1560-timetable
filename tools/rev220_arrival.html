@@ -208,6 +208,11 @@
     const bus = data?.matches.get(vehicle);
     const title = label(choice);
     const stamp = data ? (data.published ? '저장 자료 ' : '') + model.clock(data.at, now) + ' 기준' : '';
+    const arrivedAt = data?.arrivals.get(vehicle);
+    if (arrivedAt) {
+      const time = model.clock(arrivedAt, now), left = '정문 도착 추정';
+      return {title, time, left, detail: title + ' · ' + time + ' ' + left + '\n정문 바로 앞 정류장을 지난 뒤 위치가 사라진 시각입니다.'};
+    }
     if (!bus) {
       const left = !data ? unavailability(id) : data.matches.has(vehicle)
         ? '차량 구분 불가' : '운행 정보 없음';

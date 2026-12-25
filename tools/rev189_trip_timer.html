@@ -49,6 +49,16 @@
 #tripTargetForm input,#tripTargetForm select{max-width:100%;padding:8px 10px;border:1px solid #91acc3;border-radius:7px;background:#fff;color:#122b49;font-size:16px}
 #tripTargetForm p{line-height:1.55}
 #tripTargetMap button{box-shadow:0 1px 5px #10233438}
+#tripTimer .trip-audio{flex-wrap:wrap}
+#tripTimer #tripChargeHold{flex:1 0 100%;min-height:48px;margin:2px 0;padding:6px 10px;background:#a6f1da;color:#103d31;font-size:17px}
+#tripTimer #tripChargeHold[data-overdue="true"]{background:transparent;border:1px solid #aac3d9;color:#d9edff;font-size:15px}
+#tripTimer #tripDepart{word-break:keep-all}
+#tripLateDialog{margin:auto;width:min(340px,calc(100% - 28px));padding:16px;border:0;border-radius:16px;background:#f2f6fa;color:#122b49;box-shadow:0 16px 58px #06172e66;font-family:system-ui,sans-serif}
+#tripLateDialog::backdrop{background:#081728ad}
+#tripLateDialog p{margin:0 0 4px;font-size:18px;font-weight:800;line-height:1.4;word-break:keep-all}
+#tripLateDialog button{display:block;width:100%;min-height:54px;margin-top:9px;border:1px solid #99b1c6;border-radius:11px;background:#fff;color:#122b49;font:800 18px/1.25 system-ui,sans-serif;touch-action:manipulation}
+#tripLateDialog #tripLateNow{border-color:#239984;background:#a6f1da;color:#103d31}
+#tripLateDialog button:focus-visible{outline:3px solid #ee9e00;outline-offset:2px}
 @media(max-width:360px){#tripTimer{padding:9px 8px}#tripTimer .trip-controls{gap:6px}#tripTimer button{font-size:17px}#tripTimer .trip-times{font-size:11px}}
 </style>
 <section id="tripTimer" data-native-arrival data-state="idle" aria-label="출발·도착 운행 타이머">
@@ -117,6 +127,7 @@
     </form>
   </div>
   <div class="trip-audio">
+    <button id="tripChargeHold" type="button" hidden>⛽ 충전 대기</button>
     <button id="tripSoundCheck" type="button" aria-label="출발·도착 음성 확인" title="출발·도착 음성 확인"><span aria-hidden="true">🔊</span></button>
     <p id="tripSoundStatus" role="status" hidden></p>
     <div id="tripLocation" class="trip-location" hidden>
@@ -127,6 +138,13 @@
   </div>
   <p id="tripStorageNote" role="status" hidden>저장할 수 없어 이 화면에서만 유지됩니다.</p>
 </section>
+<dialog id="tripLateDialog" aria-labelledby="tripLateText">
+  <p id="tripLateText"></p>
+  <button id="tripLateNow" type="button">지금 출발 (지연 기록)</button>
+  <button id="tripLateOnTime" type="button">정시에 출발했음</button>
+  <button id="tripLateNext" type="button">다음 운행일로 예약</button>
+  <button id="tripLateClose" type="button">닫기</button>
+</dialog>
 <script id="trip-records-core">
 const TripTimerRecords = (() => {
   const key = 'bus1560-trip-timer-v1';
@@ -863,8 +881,59 @@ const TripTimerRecords = (() => {
       && now - trip.arrivedAt <= gateAnnouncementWindow;
   }
 
+  // Charging can delay a run. These keys never alter the timetable or the
+  // existing run history; the hold belongs to one exact planned departure.
+  const holdKey = '1560-departure-hold-v1', departureLogKey = '1560-departure-log-v1';
+  const lateWindow = 90 * 60000;
+  let heldDeparture = null;
+  try { heldDeparture = Number(localStorage.getItem(holdKey)) || null; } catch (_) {}
+
+  function setHold(at) {
+    heldDeparture = at;
+    try {
+      if (at) localStorage.setItem(holdKey, String(at));
+      else localStorage.removeItem(holdKey);
+    } catch (_) {}
+  }
+
+  function isHeld() {
+    if (!trip?.scheduled) return false;
+    if (persistent) {
+      try { heldDeparture = Number(localStorage.getItem(holdKey)) || null; } catch (_) {}
+    }
+    return heldDeparture === trip.startedAt;
+  }
+
+  function logDeparture(plannedAt, actualAt, busNo) {
+    try {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(departureLogKey)); } catch (_) {}
+      const records = (Array.isArray(saved) ? saved : [])
+        .filter(entry => entry && !(entry.plannedAt === plannedAt && entry.busNo === busNo));
+      records.push({plannedAt, actualAt, busNo, delayMin:Math.floor((actualAt - plannedAt) / 60000)});
+      localStorage.setItem(departureLogKey, JSON.stringify(records.slice(-500)));
+    } catch (_) {}
+  }
+
+  function beginRun(plannedAt, startedAt, busNo) {
+    const previousStart = nativeStart;
+    trip = {version:1, startedAt, arrivedAt:null, autoArrival:true, reservedDeparture:true, history:history(trip)};
+    if (busNo) trip.busNo = busNo;
+    rememberTargetForRun();
+    setHold(null);
+    logDeparture(plannedAt, startedAt, busNo ?? null);
+    stopWatch();
+    armNative(previousStart);
+    enableChimeAudio();
+    if (gpsState === 'denied') gpsState = 'waiting';
+    message = '';
+    save();
+    update();
+    if (nativeStart !== startedAt) queueChime('departure', startedAt);
+  }
+
   function advance(now) {
-    if (!trip?.scheduled || trip.startedAt > now) return;
+    if (!trip?.scheduled || trip.startedAt > now || isHeld()) return;
     if (persistent) trip = read();
     if (trip?.scheduled && trip.startedAt <= now) {
       delete trip.scheduled;
@@ -890,10 +959,16 @@ const TripTimerRecords = (() => {
     countdown.hidden = !scheduled;
     if (scheduled) remaining.textContent = remainingTime(trip.startedAt, now);
     panel.dataset.state = scheduled ? 'scheduled' : running ? 'running' : trip ? 'arrived' : 'idle';
-    const label = scheduled ? '출발 예약' : running ? '운행 중' : trip ? '운행 완료' : needsTarget ? '도착 위치를 먼저 저장하세요' : '출발 대기';
+    const held = isHeld(), charging = held && trip.startedAt <= now;
+    const label = charging ? '충전 대기 · ' + Math.floor((now - trip.startedAt) / 60000) + '분 지연' : scheduled ? '출발 예약' : running ? '운행 중' : trip ? '운행 완료' : needsTarget ? '도착 위치를 먼저 저장하세요' : '출발 대기';
     if (status.textContent !== label) status.textContent = label;
     depart.disabled = running || (!scheduled && needsTarget);
-    depart.textContent = scheduled ? '예약 취소' : trip && !running ? '새 출발' : '출발';
+    depart.textContent = charging ? '지금 출발' : scheduled ? '예약 취소' : trip && !running ? '새 출발' : '출발';
+    chargeHold.hidden = !scheduled;
+    chargeHold.setAttribute('aria-pressed', String(held && !charging));
+    chargeHold.dataset.overdue = String(charging);
+    chargeHold.textContent = charging ? '예약 취소' : held ? '⛽ 충전 대기 켜짐 · 누르면 해제' : '⛽ 충전 대기 (정시 자동 출발 멈춤)';
+    if (charging) countdown.hidden = true;
     arrive.disabled = !running;
     editArrival.hidden = !running;
     arrivalReadout.hidden = running;
@@ -1211,6 +1286,72 @@ const TripTimerRecords = (() => {
     flushChime();
   }
 
+  const chargeHold = document.getElementById('tripChargeHold');
+  const lateDialog = document.getElementById('tripLateDialog');
+  let lateChoice = null;
+
+  function cancelReservation() {
+    const records = history(trip), previousStart = nativeStart;
+    trip = records.length ? {version:1, ...records[0], history:records} : null;
+    setHold(null);
+    armNative(previousStart);
+    message = '';
+    save();
+    update();
+  }
+
+  chargeHold.addEventListener('click', () => {
+    if (persistent) trip = read();
+    advance(Date.now());
+    if (!trip?.scheduled) { update(); return; }
+    // Releasing an overdue hold would invent an on-time departure; cancel instead.
+    if (isHeld() && trip.startedAt <= Date.now()) { cancelReservation(); return; }
+    setHold(isHeld() ? null : trip.startedAt);
+    update();
+  });
+
+  function askLateDeparture(plannedAt, busNo, day, now) {
+    lateChoice = {plannedAt, busNo, day};
+    const d = koreanDate(plannedAt);
+    document.getElementById('tripLateText').textContent = (busNo ? busNo + '번 ' : '') + d.getUTCHours() + ':' + pad(d.getUTCMinutes())
+      + ' 회차 · ' + Math.floor((now - plannedAt) / 60000) + '분 지났습니다';
+    lateDialog.showModal();
+  }
+
+  function answerLate(action) {
+    const choice = lateChoice;
+    lateChoice = null;
+    lateDialog.close();
+    if (!choice || !action) return;
+    if (persistent) trip = read();
+    if (action === 'next') reserveNext(new TimetableDate(choice.plannedAt), choice.day, choice.busNo, Date.now());
+    else beginRun(choice.plannedAt, action === 'now' ? Date.now() : choice.plannedAt, choice.busNo);
+  }
+  for (const [id, action] of [['tripLateNow', 'now'], ['tripLateOnTime', 'planned'], ['tripLateNext', 'next'], ['tripLateClose', null]]) {
+    document.getElementById(id).addEventListener('click', () => answerLate(action));
+  }
+
+  function reserveNext(date, day, busNo, now) {
+    const previousStart = nativeStart;
+    const startedAt = nextDeparture(date, day, now);
+    if (startedAt === null) return;
+    trip = {version:1, startedAt, arrivedAt:null, autoArrival:true, scheduled:true, history:history(trip)};
+    setHold(null);
+    rememberTargetForRun();
+    finishSelection(busNo, previousStart);
+  }
+
+  function finishSelection(busNo, previousStart) {
+    if (busNo) trip.busNo = busNo;
+    trip.reservedDeparture = true;
+    armNative(previousStart);
+    enableChimeAudio();
+    if (gpsState === 'denied') gpsState = 'waiting';
+    message = '';
+    save();
+    update();
+  }
+
   function selectDeparture(button) {
     if (persistent) trip = read();
     if (panel.getAttribute('data-require-custom-target') !== null && !readTarget() && !isRunning()) {
@@ -1224,6 +1365,14 @@ const TripTimerRecords = (() => {
     const {tripTime, tripDay, tripBus} = button.dataset;
     const date = departureDate(tripTime, now);
     const selected = date.getTime();
+    const busNo = tripBus ? Number(tripBus) : null;
+    // Ask instead of guessing when today's slot has only just passed. The same
+    // slot can be tapped again when a forgotten hold started it automatically.
+    if (selected <= now && now - selected <= lateWindow && timetableDay(date) === tripDay
+        && (!isRunning() || (trip.startedAt === selected && trip.reservedDeparture && !trip.leftArea))) {
+      askLateDeparture(selected, busNo, tripDay, now);
+      return;
+    }
     if (isRunning() && selected <= now && timetableDay(date) === tripDay) {
       // A trip left running from a previous day needs to leave the origin again.
       if (stamp(trip.startedAt) !== stamp(selected)) {
@@ -1233,19 +1382,10 @@ const TripTimerRecords = (() => {
       }
       trip.startedAt = selected;
     } else {
-      const startedAt = nextDeparture(date, tripDay, now);
-      if (startedAt === null) return;
-      trip = {version:1, startedAt, arrivedAt:null, autoArrival:true, scheduled:true, history:history(trip)};
-      rememberTargetForRun();
+      reserveNext(date, tripDay, busNo, now);
+      return;
     }
-    if (tripBus) trip.busNo = Number(tripBus);
-    trip.reservedDeparture = true;
-    armNative(previousStart);
-    enableChimeAudio();
-    if (gpsState === 'denied') gpsState = 'waiting';
-    message = '';
-    save();
-    update();
+    finishSelection(busNo, previousStart);
   }
 
   depart.addEventListener('click', () => {
@@ -1257,7 +1397,9 @@ const TripTimerRecords = (() => {
       targetToggle.setAttribute('aria-expanded', 'true');
       loadTargetForm(); render(); return;
     }
+    if (isHeld() && trip.startedAt <= Date.now()) { beginRun(trip.startedAt, Date.now(), trip.busNo); return; }
     if (isRunning() || (wasScheduled && !trip?.scheduled)) { update(); return; }
+    setHold(null);
     const records = history(trip);
     const previousStart = nativeStart;
     if (trip?.scheduled) {
